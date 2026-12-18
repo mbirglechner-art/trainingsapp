@@ -1,6 +1,6 @@
 // Service Worker: hält die App und die Übungsbilder offline bereit.
 // Bei jeder neuen App-Version VERSION erhöhen, dann lädt das iPhone die neuen Dateien.
-var VERSION='v1';
+var VERSION='v2';
 var SHELL='shell-'+VERSION;
 var FILES=['./','index.html','css/app.css','js/app.js','js/catalog.js','js/db.js','js/import.js','vendor/xlsx.full.min.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(SHELL).then(function(c){return c.addAll(FILES);}).then(function(){return self.skipWaiting();}));});
