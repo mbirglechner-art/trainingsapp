@@ -19,7 +19,7 @@ function iso(d){var x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()
 function dlabel(s){var p=s.split('-');return Number(p[2])+'.'+Number(p[1])+'.';}
 function dlong(s){var p=s.split('-');return Number(p[2])+'.'+Number(p[1])+'.'+p[0];}
 function dur(ms){var t=Math.max(0,Math.floor(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=t%60;function p(v){return (v<10?'0':'')+v;}return (h?h+':'+p(m):m)+':'+p(x);}
-function setTxt(sets){return sets.map(function(s){return (s.warm?'A ':'')+(s.w?f(s.w)+'×':'')+s.r;}).join(' · ');}
+function setTxt(sets){return sets.map(function(s){return (s.warm?'A ':'')+(s.w?f(s.w)+'×':'')+s.r+(s.rpe?' @'+f(s.rpe):'');}).join(' · ');}
 function work(sets){return sets.filter(function(s){return !s.warm;});}
 function setOne(s){return s.w?f(s.w)+' kg × '+s.r:s.r+' Wdh.';}
 function ex(id){return S.exercises[id];}
@@ -100,7 +100,7 @@ screens.day=function(){
   var G=ssGroups(d.items);
   var items=d.items.map(function(it,i){var e=ex(it.exId);if(!e)return '';var g=G[i];var m=modes[it.exId]||'last',b=bestOf(it.exId),l=lastOf(it.exId),val='Noch keine Werte',sub='',cls='muted';
     if(m==='max'&&b){val=setOne(b);sub='1RM '+f(b.v)+' kg · '+dlabel(b.date);cls='acc';}
-    if(m==='last'&&l){val=setOne(topSet(l.sets));sub=setTxt(work(l.sets))+' · '+dlabel(l.date);cls='';}var ph=progressHint(it);if(ph)sub+='<br><b class="acc">Steigern: +2,5 kg</b>';
+    if(m==='last'&&l){val=setOne(topSet(l.sets));sub=setTxt(work(l.sets))+' · '+dlabel(l.date);cls='';}var ph=progressHint(it);if(ph)sub+='<br><b class="acc">'+esc(ph.short)+'</b>';
     return '<div class="card'+(g?' ss'+(g.pos<g.size-1?' ssnext':''):'')+'"><div class="row top"><div class="grow">'+(g?'<div class="sslbl">Supersatz '+g.tag+'</div>':'')+'<div class="t">'+esc(e.name)+'</div><div class="s">'+target(it)+'</div>'+noteHtml(it)+'</div><div class="seg"><button class="'+(m==='last'?'on':'')+'" data-a="mode" data-arg="'+it.exId+'|last">Letztes</button><button class="'+(m==='max'?'on':'')+'" data-a="mode" data-arg="'+it.exId+'|max">Max</button></div></div><div class="row between mt8"><div class="val '+cls+'">'+val+'</div><div class="s right">'+sub+'</div></div></div>';}).join('');
   return header(d.name,{back:'go',backArg:'plans',backLabel:'Pläne',sub:esc(P.name)+' · '+esc(w.name)+' · '+d.items.length+' Übungen'})+
     '<div class="bar"><span class="s">Alle zeigen:</span><div class="seg"><button class="'+(allMax?'':'on')+'" data-a="modeAll" data-arg="last">Letztes</button><button class="'+(allMax?'on':'')+'" data-a="modeAll" data-arg="max">Max</button></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+ui.p.day+'">Bearbeiten</button></div>'+
@@ -110,8 +110,21 @@ function ssGroups(items){var res=[],gid=0,i=0;while(i<items.length){var j=i;whil
 function noteHtml(it){return it.note?'<div class="pnote">'+esc(it.note)+'</div>':'';}
 function rmsHtml(b){if(!b)return '';return '<div class="rms">'+[8,12,20].map(function(r){var w=Math.floor(b.v/(1+r/30)*2)/2;return '<div><b>'+f(w)+' kg</b><span>für '+r+' Wdh.</span></div>';}).join('')+'</div>';}
 function upperReps(t){var m=String(t||'').match(/(\d+)\s*[-–]\s*(\d+)/);if(m)return Number(m[2]);m=String(t||'').match(/^\s*(\d+)/);return m?Number(m[1]):0;}
-function progressHint(it){var up=upperReps(it.reps);if(!up)return null;var h=(history()[it.exId]||[]).slice(-2);if(h.length<2)return null;var ok=h.every(function(x){var w=work(x.sets);return w.length&&w.every(function(s){return s.r>=up;});});return ok?{up:up}:null;}
-function hintHtml(it,btn){var ph=progressHint(it);if(!ph)return '';return '<div class="hint2"><div class="grow"><b>Steigern:</b> Die letzten 2 Trainings hast du in allen Sätzen mindestens '+ph.up+' Wdh. geschafft. Vorschlag: +2,5 kg.</div>'+(btn?'<button class="btn primary sm" data-a="applyInc">Übernehmen</button>':'')+'</div>';}
+function rpeRm(x){return rm(x.w,x.r+(10-x.rpe));}
+// Vorschlag fürs heutige Training: mit RPE-Angaben aus dem letzten Training (Ziel RPE 8), sonst nach Wdh.-Regel
+function progressHint(it){
+  var h=history()[it.exId]||[],l=h[h.length-1];if(!l)return null;
+  var rated=work(l.sets).filter(function(x){return x.rpe&&x.r;});
+  if(rated.length){
+    var e1=Math.max.apply(null,rated.map(rpeRm)),tr=upperReps(it.reps)||work(l.sets)[0].r||8,top=topSet(l.sets);
+    var w=Math.floor(e1/(1+(tr+2)/30)/2.5)*2.5;if(!w||!top)return null;var avg=rated.reduce(function(a,x){return a+x.rpe;},0)/rated.length;
+    var d=Math.round((w-top.w)*2)/2;if(Math.abs(d)<2.5)return null;
+    return {kind:d>0?'up':'down',w:w,reps:tr,short:(d>0?'Steigern':'Leichter')+': '+f(w)+' kg',text:'Letztes Mal Ø RPE '+f(Math.round(avg*2)/2)+' bei '+setOne(top)+'. Für '+tr+' Wdh. mit RPE 8 (2 Wdh. Reserve) passen heute etwa <b>'+f(w)+' kg</b>.'};
+  }
+  var up=upperReps(it.reps);if(!up||h.length<2)return null;var ok=h.slice(-2).every(function(x){var w=work(x.sets);return w.length&&w.every(function(s){return s.r>=up;});});
+  return ok?{kind:'up',inc:2.5,short:'Steigern: +2,5 kg',text:'Die letzten 2 Trainings hast du in allen Sätzen mindestens '+up+' Wdh. geschafft. Vorschlag: +2,5 kg.'}:null;
+}
+function hintHtml(it,btn){var ph=progressHint(it);if(!ph)return '';return '<div class="hint2"><div class="grow"><b>'+(ph.kind==='up'?'Steigern':'Gewicht anpassen')+':</b> '+ph.text+'</div>'+(btn?'<button class="btn primary sm" data-a="applyInc">Übernehmen</button>':'')+'</div>';}
 function media(e){var u=e.video&&photoUrl(e.video);if(u)return '<video class="vid" src="'+esc(u)+'" controls playsinline loop muted preload="metadata"></video>';return imgHtml(e,true);}
 function restSecs(it){var m=String(it.rest||'').match(/(\d+(?:[.,]\d+)?)/);var v=m?parseFloat(m[1].replace(',','.')):2;return Math.round((v>15?v:v*60));}
 function target(it){var a=[],n=typeof it.sets==='number'?it.sets:it.ps;if(n)a.push(n+' Sätze');if(it.reps)a.push(esc(it.reps)+(/^\d/.test(it.reps)?' Wdh.':''));if(it.rest)a.push(esc(it.rest)+' min Pause');return a.join(' · ')||'&nbsp;';}
@@ -125,17 +138,18 @@ screens.planEdit=function(){
   var days=w.days.map(function(d,i){return '<div class="card row"><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen</div></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+i+'">Bearbeiten</button></div>';}).join('');
   return header('Plan bearbeiten',{back:'go',backArg:'plans',backLabel:'Fertig'})+'<div class="scroll list"><label class="field">Name des Plans<input data-in="planName" value="'+esc(P.name)+'"></label><div class="lbl">Tage in '+esc(w.name)+'</div>'+days+'<button class="btn ghost full" data-a="addDay">+ Tag hinzufügen</button><div class="lbl mt">Wochen</div><div class="card s">Der Plan hat '+P.weeks.length+' Woche(n). Eine neue Woche übernimmt alle Tage der aktuellen Woche.</div><button class="btn ghost full" data-a="dupPlan">Ganzen Plan duplizieren</button><button class="btn ghost full" data-a="addWeek">+ Woche hinzufügen (Kopie von '+esc(w.name)+')</button><button class="btn danger full" data-a="delPlan">Plan löschen</button></div>';
 };
-var APP_VERSION='2.4';
+var APP_VERSION='2.5';
 screens.more=function(){
   var n=S.sessions.length;
   return header('Einstellungen',{back:'go',backArg:'plans',backLabel:'Pläne'})+'<div class="scroll list">'+
   '<button class="card row item" data-a="newPlan"><div class="grow"><div class="t">Neuen Plan anlegen</div></div>'+icon('chev')+'</button>'+
   '<button class="card row item" data-a="go" data-arg="import"><div class="grow"><div class="t">Plan importieren</div><div class="s">Aus deiner Excel-Tabelle (mit Trainingswerten) oder aus einem PDF-Plan</div></div>'+icon('chev')+'</button>'+
-  '<button class="card row item" data-a="backup"><div class="grow"><div class="t">Backup exportieren</div><div class="s">Letzte Sicherung: '+(S.settings.lastBackup?dlong(iso(S.settings.lastBackup)):'noch nie')+'</div></div>'+icon('chev')+'</button>'+
-  '<label class="card row item"><div class="grow"><div class="t">Backup laden</div><div class="s">Ersetzt alle Daten in der App</div></div><input type="file" accept=".json,application/json" data-file="restore" hidden>'+icon('chev')+'</label>'+
+  '<button class="card row item" data-a="backup"><div class="grow"><div class="t">Backup exportieren</div><div class="s">Letzte Sicherung: '+(S.settings.lastBackup?dlong(iso(S.settings.lastBackup)):'noch nie')+'. Im Teilen-Menü „In Dateien sichern“ → iCloud Drive wählen.</div></div>'+icon('chev')+'</button>'+
+  '<label class="card row item"><div class="grow"><div class="t">Backup laden</div><div class="s">Backup-Datei aus iCloud Drive wählen. Ersetzt alle Daten in der App.</div></div><input type="file" accept=".json,application/json" data-file="restore" hidden>'+icon('chev')+'</label>'+
   '<button class="card row item" data-a="cacheImages"><div class="grow"><div class="t">Übungsbilder offline speichern</div><div class="s" id="imgStatus">Einmal im WLAN ausführen, dann sind alle Bilder im Gym verfügbar</div></div>'+icon('chev')+'</button>'+
   '<div class="card"><div class="lbl">Darstellung</div><div class="seg mt8" style="width:max-content">'+[['light','Hell'],['dark','Dunkel'],['auto','Automatisch']].map(function(t){return '<button class="'+((S.settings.theme||'light')===t[0]?'on':'')+'" data-a="theme" data-arg="'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div></div>'+
   '<div class="card"><div class="lbl">Pausen-Timer</div><label class="toggle mt8"><span>Nach jedem Satz starten</span><input type="checkbox" data-a="toggleSet" data-arg="rest"'+(S.settings.rest!==false?' checked':'')+'></label><label class="toggle mt8"><span>Ton am Ende der Pause</span><input type="checkbox" data-a="toggleSet" data-arg="sound"'+(S.settings.sound!==false?' checked':'')+'></label><div class="s mt8">Die Dauer kommt aus der Pausenangabe im Plan (z. B. „3 - 4“ = 3 Minuten), sonst 2 Minuten. Bei gesperrtem Bildschirm kann iOS den Ton nicht abspielen.</div></div>'+
+  '<div class="card"><label class="toggle"><span>Eigene Videos ins Backup aufnehmen</span><input type="checkbox" data-a="bkToggle"'+(S.settings.bkVideo!==false?' checked':'')+'></label><div class="s mt8">Ohne Videos ist die Datei viel kleiner. Fotos und alle Trainingsdaten sind immer dabei.</div></div>'+
   '<div class="card s" id="storeInfo">'+n+' Trainings gespeichert.</div>'+
   '<div class="card s">App-Version '+APP_VERSION+'</div>'+
   '<div class="card s">Übungsbilder: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a>, nur für die private Nutzung. Excel-Import mit SheetJS, PDF-Import mit pdf.js (beide Apache-2.0).</div></div>';
@@ -164,11 +178,11 @@ screens.train=function(){
   if(!cur)return top+'<div class="scroll list"><div class="card empty">Noch keine Übung.</div><button class="btn ghost full" data-a="pickEx" data-arg="addToTraining">+ Übung hinzufügen</button></div>';
   var e=ex(cur.exId),l=lastOf(cur.exId),b=bestOf(cur.exId),G=ssGroups(A.items),g=G[oi];
   var ssInfo=g?'<div class="sslbl mt8">Supersatz '+g.tag+' · abwechselnd mit '+A.items.slice(g.start,g.end+1).filter(function(x,k){return k!==g.pos;}).map(function(x){return esc(ex(x.exId).name);}).join(', ')+'</div>':'';
-  var wi=0;var sets=cur.sets.map(function(s,j){if(!s.warm)wi++;return '<div class="setrow'+(s.warm?' warmrow':'')+'"><button class="nbtn'+(s.warm?' warm':'')+'" data-a="setWarm" data-arg="'+j+'" aria-label="Als Aufwärmsatz markieren">'+(s.warm?'A':wi)+'</button><button class="valbtn" data-a="wheel" data-arg="'+j+'">'+f(s.w)+'</button><button class="valbtn sm" data-a="wheel" data-arg="'+j+'">'+s.r+'</button><div class="rm">'+(s.r?f(rm(s.w,s.r)):'–')+'</div><button class="icon'+(s.done?' done':'')+'" data-a="setDone" data-arg="'+j+'" aria-label="Satz erledigt">'+icon('check')+'</button><button class="icon" data-a="setDel" data-arg="'+j+'" aria-label="Satz löschen">'+icon('trash')+'</button></div>';}).join('');
+  var wi=0;var sets=cur.sets.map(function(s,j){if(!s.warm)wi++;return '<div class="setrow'+(s.warm?' warmrow':'')+'"><button class="nbtn'+(s.warm?' warm':'')+'" data-a="setWarm" data-arg="'+j+'" aria-label="Als Aufwärmsatz markieren">'+(s.warm?'A':wi)+'</button><button class="valbtn" data-a="wheel" data-arg="'+j+'">'+f(s.w)+'</button><button class="valbtn sm" data-a="wheel" data-arg="'+j+'">'+s.r+'</button><div class="rm">'+(s.r?f(rm(s.w,s.r)):'–')+(s.rpe?'<small class="rpe">@'+f(s.rpe)+'</small>':'')+'</div><button class="icon'+(s.done?' done':'')+'" data-a="setDone" data-arg="'+j+'" aria-label="Satz erledigt">'+icon('check')+'</button><button class="icon" data-a="setDel" data-arg="'+j+'" aria-label="Satz löschen">'+icon('trash')+'</button></div>';}).join('');
   var curCard='<div class="card curex"><div class="row top between"><div class="grow"><div class="lbl acc">Übung '+(oi+1)+' von '+A.items.length+'</div><div class="t big">'+esc(e.name)+'</div><div class="s">'+(cur.from?'getauscht statt '+esc(ex(cur.from).name)+' · ':'')+target(cur)+'</div>'+ssInfo+noteHtml(cur)+'</div><button class="btn primary sm" data-a="nextEx">'+(oi===A.items.length-1?'Zur 1. Übung':'Nächste ›')+'</button></div>'+media(e)+notesHtml(e)+
-    '<div class="grid2 mt8"><div class="stat"><div class="lbl">Letztes '+(l?dlabel(l.date):'')+'</div><div class="v">'+(l?setTxt(work(l.sets)):'noch keine Werte')+'</div></div><div class="stat"><div class="lbl">Max · 1RM</div><div class="v acc">'+(b?f(b.v)+' kg':'–')+'</div><div class="s">'+(b?'aus '+setOne(b)+' · '+dlabel(b.date):'')+'</div></div></div>'+
+    '<div class="grid2 mt8"><div class="stat tap" data-a="exHist"><div class="lbl">Letztes '+(l?dlabel(l.date):'')+'</div><div class="v">'+(l?setTxt(work(l.sets)):'noch keine Werte')+'</div></div><div class="stat"><div class="lbl">Max · 1RM</div><div class="v acc">'+(b?f(b.v)+' kg':'–')+'</div><div class="s">'+(b?'aus '+setOne(b)+' · '+dlabel(b.date):'')+'</div></div></div>'+
     rmsHtml(b)+hintHtml(cur,true)+'<div class="sethead"><div class="n">Satz</div><div class="c">'+(e.type==='bw'?'+kg':'kg')+'</div><div class="c sm">Wdh.</div><div class="rm">1RM</div><div class="pad2"></div></div>'+sets+
-    '<div class="grid3 mt8"><button class="btn ghost" data-a="addSet">+ Satz</button><button class="btn ghost" data-a="notes">Notizen</button><button class="btn ghost" data-a="swap">Tauschen</button></div></div>';
+    '<div class="grid4 mt8"><button class="btn ghost" data-a="addSet">+ Satz</button><button class="btn ghost" data-a="exHist">Verlauf</button><button class="btn ghost" data-a="notes">Notizen</button><button class="btn ghost" data-a="swap">Tauschen</button></div></div>';
   var others=A.items.map(function(it,i){if(i===oi)return '';var dn=it.sets.filter(function(s){return s.done;}).length;return '<button class="card row item'+(G[i]?' ss':'')+'" data-a="openEx" data-arg="'+i+'"><div class="num sm">'+(G[i]?G[i].tag:(i+1))+'</div><div class="grow"><div class="t">'+esc(ex(it.exId).name)+'</div><div class="s">'+(it.from?'getauscht · ':'')+target(it)+'</div></div><div class="cnt'+(dn&&dn===it.sets.length?' acc':'')+'">'+dn+'/'+it.sets.length+'</div></button>';}).join('');
   return top+'<div class="scroll list withrest">'+curCard+'<div class="lbl mt">Weitere Übungen</div>'+others+'<button class="btn ghost full" data-a="pickEx" data-arg="addToTraining">+ Übung hinzufügen</button><button class="btn danger full" data-a="discard">Training verwerfen</button></div>';
 };
@@ -228,6 +242,16 @@ function lineChart(exId){
   return '<div class="row between mt8"><div><div class="v big">'+f(last.v)+' kg</div><div class="s">zuletzt '+dlong(last.d)+'</div></div><div class="s right">'+(pts.length>1?(dl>=0?'+':'−')+f(Math.abs(dl))+' kg seit '+dlabel(first.d):'')+'</div></div><svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Verlauf des errechneten 1RM">'+g+'<path d="'+path+'" class="ln"/>'+dots+'</svg><div class="s">Punkt antippen für Datum und Wert.</div>';
 }
 function weekKey(d){var x=new Date(d+'T12:00:00');var day=(x.getDay()+6)%7;x.setDate(x.getDate()-day);return iso(x);}
+function calHtml(){
+  var cm=ui.p.cal||iso(new Date()).slice(0,7),y=Number(cm.slice(0,4)),m=Number(cm.slice(5,7)),first=new Date(y,m-1,1),days=new Date(y,m,0).getDate(),off=(first.getDay()+6)%7,today=iso(new Date());
+  var by={};S.sessions.forEach(function(x){by[x.date]=(by[x.date]||0)+1;});
+  var cells='';for(var i=0;i<off;i++)cells+='<div></div>';var cnt=0;
+  for(var d=1;d<=days;d++){var k=cm+'-'+('0'+d).slice(-2),has=by[k];if(has)cnt+=has;cells+='<button class="cd'+(has?' on':'')+(k===today?' today':'')+'"'+(has?' data-a="calDay" data-arg="'+k+'"':' tabindex="-1"')+' aria-label="'+d+'.'+m+'.'+(has?' Training':'')+'">'+d+'</button>';}
+  // Serie: Wochen in Folge mit mindestens einem Training (laufende Woche zählt mit, wenn schon trainiert)
+  var wk={};S.sessions.forEach(function(x){wk[weekKey(x.date)]=1;});var cur=new Date(weekKey(today)+'T12:00:00'),streak=0;if(!wk[iso(cur)])cur.setDate(cur.getDate()-7);while(wk[iso(cur)]){streak++;cur.setDate(cur.getDate()-7);}
+  var mn=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][m-1];
+  return '<div class="card"><div class="row between"><button class="btn ghost sm" data-a="calMove" data-arg="-1" aria-label="Vorheriger Monat">'+icon('back')+'</button><div class="t">'+mn+' '+y+'</div><button class="btn ghost sm" data-a="calMove" data-arg="1" aria-label="Nächster Monat">'+icon('chev')+'</button></div><div class="cal mt8">'+['Mo','Di','Mi','Do','Fr','Sa','So'].map(function(x){return '<div class="cw">'+x+'</div>';}).join('')+cells+'</div><div class="row between mt8"><span class="s"><b>'+cnt+'</b> Training'+(cnt===1?'':'s')+' in diesem Monat</span><span class="s">Serie: <b class="acc">'+streak+' Woche'+(streak===1?'':'n')+'</b> in Folge</span></div></div>';
+}
 screens.stats=function(){
   var sess=S.sessions,sets=0,vol=0;sess.forEach(function(s){s.items.forEach(function(it){work(it.sets).forEach(function(x){sets++;vol+=x.w*x.r;});});});
   var withData=Object.keys(history()).filter(function(k){return ex(k)&&bestOf(k);}).map(ex).sort(function(a,b){return a.name.localeCompare(b.name,'de');});
@@ -245,7 +269,7 @@ screens.stats=function(){
   var prl=[];Object.keys(history()).forEach(function(k){var run=0,first=true;history()[k].forEach(function(x){var v=Math.max.apply(null,work(x.sets).map(function(s){return rm(s.w,s.r);}).concat([0]));if(v>run+0.01){if(!first)prl.push({k:k,d:x.date,v:v});run=v;}first=false;});});
   prl.sort(function(a,b){return a.d<b.d?1:-1;});
   var recent=sess.slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.start||0)-(a.start||0);}).slice(0,15);
-  return header('Fortschritt')+'<div class="scroll list"><div class="grid3"><div class="card stat"><div class="lbl">Trainings</div><div class="v big">'+sess.length+'</div></div><div class="card stat"><div class="lbl">Sätze</div><div class="v big">'+sets+'</div></div><div class="card stat"><div class="lbl">Bewegt</div><div class="v big">'+kg(vol)+'</div><div class="s">kg gesamt</div></div></div>'+
+  return header('Fortschritt')+'<div class="scroll list">'+calHtml()+'<div class="grid3"><div class="card stat"><div class="lbl">Trainings</div><div class="v big">'+sess.length+'</div></div><div class="card stat"><div class="lbl">Sätze</div><div class="v big">'+sets+'</div></div><div class="card stat"><div class="lbl">Bewegt</div><div class="v big">'+kg(vol)+'</div><div class="s">kg gesamt</div></div></div>'+
    (sel?'<div class="card"><div class="lbl">Max-1RM pro Übung</div><select class="sel mt8" data-in="statEx" aria-label="Übung wählen">'+withData.map(function(e){return '<option value="'+e.id+'"'+(e.id===sel?' selected':'')+'>'+esc(e.name)+'</option>';}).join('')+'</select>'+lineChart(sel)+'</div>':'<div class="card s">Sobald du trainiert hast, erscheinen hier deine Kurven.</div>')+
    '<div class="card"><div class="lbl">Sätze pro Muskelgruppe · diese Woche</div><div class="mt8">'+grp+'</div><div class="s mt8">Nur Arbeitssätze, ohne Aufwärmsätze. In Klammern die Vorwoche.</div></div>'+
    '<div class="card"><div class="lbl">Gesamtgewicht pro Woche (kg)</div>'+bars+'</div>'+
@@ -254,7 +278,7 @@ screens.stats=function(){
 };
 screens.session=function(){
   var s=S.sessions.filter(function(x){return x.id===ui.p.id;})[0];if(!s)return screens.stats();
-  return header(s.title,{back:'go',backArg:'stats',backLabel:'Fortschritt',sub:dlong(s.date)+(s.end&&s.start?' · '+dur(s.end-s.start):'')+(s.source==='import'?' · importiert':'')})+'<div class="scroll list">'+s.items.map(function(it){var e=ex(it.exId);return '<div class="card"><div class="t">'+esc(e?e.name:'?')+'</div><div class="s">'+(it.sets.length?it.sets.map(function(x){return setOne(x)+(x.note?' ('+esc(x.note)+')':'');}).join(' · '):'keine Sätze')+'</div></div>';}).join('')+'<button class="btn danger full" data-a="delSession" data-arg="'+s.id+'">Training löschen</button></div>';
+  return header(s.title,{back:'go',backArg:'stats',backLabel:'Fortschritt',sub:dlong(s.date)+(s.end&&s.start?' · '+dur(s.end-s.start):'')+(s.source==='import'?' · importiert':'')})+'<div class="scroll list">'+s.items.map(function(it){var e=ex(it.exId);return '<div class="card"><div class="t">'+esc(e?e.name:'?')+'</div><div class="s">'+(it.sets.length?it.sets.map(function(x){return (x.warm?'A ':'')+setOne(x)+(x.rpe?' @'+f(x.rpe):'')+(x.note?' ('+esc(x.note)+')':'');}).join(' · '):'keine Sätze')+'</div></div>';}).join('')+'<button class="btn danger full" data-a="delSession" data-arg="'+s.id+'">Training löschen</button></div>';
 };
 
 // ----- Import -----
@@ -281,7 +305,7 @@ function renderSheet(){
   if(sh.type==='wheel'){
     var it=A.items[A.openIdx],s=it.sets[sh.j];
     var kgs='',reps='';for(var i=0;i<=600;i++)kgs+='<div class="wi" data-v="'+(i/2)+'">'+f(i/2)+'</div>';for(var r=0;r<=60;r++)reps+='<div class="wi" data-v="'+r+'">'+r+'</div>';
-    $sheet.innerHTML='<div class="sheet" role="dialog" aria-label="Satz einstellen"><div class="row between"><div><div class="t big">Satz '+(sh.j+1)+'</div><div class="s" id="wheelInfo"></div></div><button class="btn primary" data-a="sheetClose">Fertig</button></div><div class="wheels"><div class="wcol"><div class="band"></div><div class="wheel" id="wKg">'+kgs+'</div><div class="s center">'+(ex(it.exId).type==='bw'?'Zusatzgewicht kg':'kg')+' (0,5er-Schritte)</div></div><div class="wcol sm"><div class="band"></div><div class="wheel" id="wRep">'+reps+'</div><div class="s center">Wiederholungen</div></div></div></div>';
+    $sheet.innerHTML='<div class="sheet" role="dialog" aria-label="Satz einstellen"><div class="row between"><div><div class="t big">Satz '+(sh.j+1)+'</div><div class="s" id="wheelInfo"></div></div><button class="btn primary" data-a="sheetClose">Fertig</button></div><div class="wheels"><div class="wcol"><div class="band"></div><div class="wheel" id="wKg">'+kgs+'</div><div class="s center">'+(ex(it.exId).type==='bw'?'Zusatzgewicht kg':'kg')+' (0,5er-Schritte)</div></div><div class="wcol sm"><div class="band"></div><div class="wheel" id="wRep">'+reps+'</div><div class="s center">Wiederholungen</div></div></div><div class="lbl mt">Wie schwer war der Satz? (RPE, optional)</div><div class="rpes">'+[0,6,7,7.5,8,8.5,9,9.5,10].map(function(v){return '<button class="'+((s.rpe||0)===v?'on':'')+'" data-a="setRpe" data-arg="'+v+'">'+(v?f(v):'–')+'</button>';}).join('')+'</div><div class="s mt8">10 = nichts mehr drin · 9 = noch 1 Wdh. · 8 = noch 2 Wdh. · 7 = noch 3 Wdh. Damit berechnet die App beim nächsten Mal das passende Gewicht.</div></div>';
     var wk=document.getElementById('wKg'),wr=document.getElementById('wRep');
     function mark(col,v){Array.prototype.forEach.call(col.children,function(c){c.classList.toggle('on',Number(c.dataset.v)===v);});}
     function info(){document.getElementById('wheelInfo').textContent=ex(it.exId).name+' · 1RM '+(s.r?f(rm(s.w,s.r))+' kg':'–');}
@@ -293,6 +317,9 @@ function renderSheet(){
     $sheet.innerHTML='<div class="sheet" role="dialog" aria-label="Notizen"><div class="row between"><div class="t big">Notizen · '+esc(e.name)+'</div><button class="btn ghost sm" data-a="sheetClose">Abbrechen</button></div><label class="field">Ausführung<textarea id="nExec" rows="3" placeholder="z. B. Schultern zurück">'+esc(e.notesExec)+'</textarea></label><label class="field">Gerät<textarea id="nEquip" rows="3" placeholder="z. B. Sitz auf Stufe 5">'+esc(e.notesEquip)+'</textarea></label><button class="btn primary full" data-a="notesSave">Speichern</button></div>';
   } else if(sh.type==='swapMode'){
     $sheet.innerHTML='<div class="sheet" role="dialog"><div class="t big">'+esc(ex(sh.from).name)+' → '+esc(ex(sh.to).name)+'</div><p class="s">Die Werte werden bei der neuen Übung gespeichert.</p><button class="btn primary full" data-a="swapDo" data-arg="0">Nur heute tauschen</button><button class="btn ghost full" data-a="swapDo" data-arg="1">Im Plan dauerhaft ersetzen</button><button class="btn ghost full" data-a="sheetClose">Abbrechen</button></div>';
+  } else if(sh.type==='hist'){
+    var he=ex(sh.exId),hh=(history()[sh.exId]||[]).slice().reverse(),hb=bestOf(sh.exId);
+    $sheet.innerHTML='<div class="sheet tall" role="dialog" aria-label="Verlauf"><div class="row between"><div><div class="t big">'+esc(he.name)+'</div><div class="s">'+hh.length+' Trainings'+(hb?' · Max 1RM '+f(hb.v)+' kg':'')+'</div></div><button class="btn primary" data-a="sheetClose">Fertig</button></div><div class="histlist">'+(hh.length?hh.map(function(x){var v=Math.max.apply(null,work(x.sets).map(function(z){return rm(z.w,z.r);}).concat([0]));return '<div class="hrow2"><div class="row between"><b>'+dlong(x.date)+'</b><span class="s">1RM '+f(v)+' kg'+(hb&&Math.abs(v-hb.v)<0.01?' · <b class="acc">Bestwert</b>':'')+'</span></div><div class="s">'+setTxt(x.sets)+'</div></div>';}).join(''):'<div class="s mt">Noch keine Trainings mit dieser Übung.</div>')+'</div></div>';
   } else if(sh.type==='scope'){
     var P=plan(),cw=P.currentWeek,dn=P.weeks[cw].days[sh.day]?P.weeks[cw].days[sh.day].name:'';
     if(sh.pick){$sheet.innerHTML='<div class="sheet" role="dialog" aria-label="Wochen wählen"><div class="t big">Welche Wochen?</div><p class="s">„'+esc(dn)+'“ wird in den gewählten Wochen genauso geändert.</p><div class="wklist">'+P.weeks.map(function(w,wi){return '<label class="toggle"><span>'+esc(w.name)+(wi===cw?' (diese)':'')+'</span><input type="checkbox" '+(wi===cw?'checked disabled':'data-wk="'+wi+'"'+(wi>cw?' checked':''))+'></label>';}).join('')+'</div><button class="btn primary full" data-a="scopeApply" data-arg="sel">Übernehmen</button></div>';}
@@ -363,8 +390,14 @@ var A_={
     if(s.done&&g&&g.pos===g.size-1){for(var k2=g.start;k2<g.end;k2++)if(open(k2)){A.openIdx=k2;save();ui.keepScroll=false;render();$view.querySelector('.scroll').scrollTop=0;toast('Pause, dann wieder '+ex(A.items[k2].exId).name);return;}}
     save();render();},
   ssToggle:function(a){var it=curWeek().days[ui.p.day].items[Number(a)];it.ss=!it.ss;dayOp({t:'set',exId:it.exId,key:'ss',val:it.ss});save();render();},
+  setRpe:function(a){var s=S.active.items[S.active.openIdx].sets[ui.sheet.j];s.rpe=Number(a)||undefined;if(!s.rpe)delete s.rpe;save();renderSheet();},
+  exHist:function(){ui.sheet={type:'hist',exId:S.active.items[S.active.openIdx].exId};renderSheet();},
+  histOf:function(a){ui.sheet={type:'hist',exId:a};renderSheet();},
+  calMove:function(a){var c=(ui.p.cal||iso(new Date()).slice(0,7)).split('-').map(Number),d=new Date(c[0],c[1]-1+Number(a),1);ui.p.cal=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2);ui.keepScroll=true;render();},
+  calDay:function(a){var ss=S.sessions.filter(function(x){return x.date===a;});if(ss.length)A_.openSession(ss[ss.length-1].id);},
+  bkToggle:function(){S.settings.bkVideo=S.settings.bkVideo===false;save();render();},
   setWarm:function(a){var s=S.active.items[S.active.openIdx].sets[Number(a)];s.warm=!s.warm;save();render();},
-  applyInc:function(){var it=S.active.items[S.active.openIdx];it.sets.forEach(function(s){if(!s.done&&!s.warm)s.w+=2.5;});save();render();toast('+2,5 kg auf die offenen Sätze');},
+  applyInc:function(){var it=S.active.items[S.active.openIdx],ph=progressHint(it);if(!ph)return;it.sets.forEach(function(s){if(!s.done&&!s.warm){s.w=ph.w!=null?ph.w:s.w+ph.inc;if(ph.reps)s.r=ph.reps;}});save();render();toast(ph.w!=null?f(ph.w)+' kg auf die offenen Sätze':'+2,5 kg auf die offenen Sätze');},
   restAdd:function(a){var A=S.active;if(!A||!A.restEnd)return;A.restEnd+=Number(a)*1000;A.restRang=false;save();tick();},
   restStop:function(){if(S.active){S.active.restEnd=null;save();}tick();},
   theme:function(a){S.settings.theme=a;applyTheme();save();render();},
@@ -401,7 +434,7 @@ var A_={
 };
 function finish(){
   var A=S.active,before={};A.items.forEach(function(it){if(!(it.exId in before)){var b=bestOf(it.exId);before[it.exId]=b?b.v:0;}});
-  var items=A.items.map(function(it){return {exId:it.exId,from:it.from,sets:it.sets.filter(function(s){return s.done;}).map(function(s){return s.warm?{w:s.w,r:s.r,warm:true}:{w:s.w,r:s.r};})};}).filter(function(it){return it.sets.length;});
+  var items=A.items.map(function(it){return {exId:it.exId,from:it.from,sets:it.sets.filter(function(s){return s.done;}).map(function(s){var o=s.warm?{w:s.w,r:s.r,warm:true}:{w:s.w,r:s.r};if(s.rpe)o.rpe=s.rpe;return o;})};}).filter(function(it){return it.sets.length;});
   var sess={id:uid(),date:A.date,start:A.start,end:Date.now(),planId:A.planId,week:A.week,dayIdx:A.dayIdx,title:A.title,items:items,source:'app'};
   S.sessions.push(sess);S.active=null;invalidate();
   var prs=[],nsets=0,vol=0;items.forEach(function(it){work(it.sets).forEach(function(s){nsets++;vol+=s.w*s.r;});if(!work(it.sets).length)return;var t=topSet(it.sets),v=rm(t.w,t.r);if(v>before[it.exId]+0.01&&!prs.some(function(p){return p.exId===it.exId;}))prs.push({exId:it.exId,name:ex(it.exId).name,set:t,v:v,before:before[it.exId]});});
@@ -410,7 +443,7 @@ function finish(){
 }
 function backup(){
   DB.allPhotos().then(function(all){
-    var ids=Object.keys(all);return Promise.all(ids.map(function(k){return new Promise(function(res){var r=new FileReader();r.onload=function(){res([k,r.result]);};r.readAsDataURL(all[k]);});}));
+    var ids=Object.keys(all).filter(function(k){return S.settings.bkVideo!==false||k.indexOf('v_')!==0;});return Promise.all(ids.map(function(k){return new Promise(function(res){var r=new FileReader();r.onload=function(){res([k,r.result]);};r.readAsDataURL(all[k]);});}));
   }).then(function(pairs){
     var photos={};pairs.forEach(function(p){photos[p[0]]=p[1];});
     var data=JSON.stringify({app:'trainingsapp',v:1,exported:new Date().toISOString(),state:S,photos:photos});
@@ -423,7 +456,7 @@ function backup(){
 }
 function restore(file){
   file.text().then(function(t){var d=JSON.parse(t);if(d.app!=='trainingsapp'||!d.state)throw new Error('Keine Backup-Datei dieser App');
-    confirmSheet('Backup laden?','Alle Daten in der App werden durch das Backup vom '+dlong(iso(d.exported))+' ersetzt.','Backup laden',function(){
+    var np=Object.keys(d.photos||{}).length;confirmSheet('Backup laden?','Backup vom '+dlong(iso(d.exported))+': '+(d.state.sessions||[]).length+' Trainings, '+(d.state.plans||[]).length+' Pläne, '+np+' Fotos/Videos. Alle Daten in der App werden dadurch ersetzt.','Backup laden',function(){
       S=d.state;invalidate();DB.clearPhotos().then(function(){return Promise.all(Object.keys(d.photos||{}).map(function(k){return fetch(d.photos[k]).then(function(r){return r.blob();}).then(function(b){return DB.setPhoto(k,b);});}));}).then(loadPhotos).then(function(){saveNow();go('plans',{},'plans');toast('Backup geladen');});
     },true);
   }).catch(function(e){toast('Fehler: '+e.message);});
