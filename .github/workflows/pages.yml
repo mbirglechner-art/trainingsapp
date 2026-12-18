@@ -1,17 +1,26 @@
 name: App veröffentlichen
-# Uploads über die Claude-App lösen bei GitHub Pages keinen neuen Build aus.
-# Dieser Schritt fordert nach jedem Upload auf main einen Pages-Build an.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
+  contents: read
   pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Pages-Build anfordern
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
