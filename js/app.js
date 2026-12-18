@@ -114,6 +114,7 @@ screens.planEdit=function(){
   var days=w.days.map(function(d,i){return '<div class="card row"><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen</div></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+i+'">Bearbeiten</button></div>';}).join('');
   return header('Plan bearbeiten',{back:'go',backArg:'plans',backLabel:'Fertig'})+'<div class="scroll list"><label class="field">Name des Plans<input data-in="planName" value="'+esc(P.name)+'"></label><div class="lbl">Tage in '+esc(w.name)+'</div>'+days+'<button class="btn ghost full" data-a="addDay">+ Tag hinzufügen</button><div class="lbl mt">Wochen</div><div class="card s">Der Plan hat '+P.weeks.length+' Woche(n). Eine neue Woche übernimmt alle Tage der aktuellen Woche.</div><button class="btn ghost full" data-a="addWeek">+ Woche hinzufügen (Kopie von '+esc(w.name)+')</button><button class="btn danger full" data-a="delPlan">Plan löschen</button></div>';
 };
+var APP_VERSION='2.1';
 screens.more=function(){
   var n=S.sessions.length;
   return header('Einstellungen',{back:'go',backArg:'plans',backLabel:'Pläne'})+'<div class="scroll list">'+
@@ -125,6 +126,7 @@ screens.more=function(){
   '<div class="card"><div class="lbl">Darstellung</div><div class="seg mt8" style="width:max-content">'+[['light','Hell'],['dark','Dunkel'],['auto','Automatisch']].map(function(t){return '<button class="'+((S.settings.theme||'light')===t[0]?'on':'')+'" data-a="theme" data-arg="'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div></div>'+
   '<div class="card"><div class="lbl">Pausen-Timer</div><label class="toggle mt8"><span>Nach jedem Satz starten</span><input type="checkbox" data-a="toggleSet" data-arg="rest"'+(S.settings.rest!==false?' checked':'')+'></label><label class="toggle mt8"><span>Ton am Ende der Pause</span><input type="checkbox" data-a="toggleSet" data-arg="sound"'+(S.settings.sound!==false?' checked':'')+'></label><div class="s mt8">Die Dauer kommt aus der Pausenangabe im Plan (z. B. „3 - 4“ = 3 Minuten), sonst 2 Minuten. Bei gesperrtem Bildschirm kann iOS den Ton nicht abspielen.</div></div>'+
   '<div class="card s" id="storeInfo">'+n+' Trainings gespeichert.</div>'+
+  '<div class="card s">App-Version '+APP_VERSION+'</div>'+
   '<div class="card s">Übungsbilder: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a>, nur für die private Nutzung. Excel-Import mit SheetJS (Apache-2.0).</div></div>';
 };
 
@@ -469,7 +471,7 @@ function boot(){
     applyTheme();render();tick();
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
   }).catch(function(e){$view.innerHTML='<div class="card">Speicher konnte nicht geöffnet werden: '+esc(e.message)+'</div>';});
-  if('serviceWorker' in navigator){var hadCtl=!!navigator.serviceWorker.controller,reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadCtl&&!reloaded){reloaded=true;location.reload();}});navigator.serviceWorker.register('sw.js');}
+  if('serviceWorker' in navigator){var hadCtl=!!navigator.serviceWorker.controller,reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadCtl&&!reloaded){reloaded=true;location.reload();}});navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){reg.update();document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')reg.update();});});}
 }
 window.TA={state:function(){return S;}};
 document.addEventListener('DOMContentLoaded',boot);
