@@ -78,7 +78,7 @@ screens.plans=function(){
   var banners='';
   if(!navigator.standalone&&!window.matchMedia('(display-mode: standalone)').matches)banners+='<div class="card hint"><b>Tipp:</b> In Safari auf „Teilen“ und „Zum Home-Bildschirm“ tippen. Dann läuft die App im Vollbild und offline.</div>';
   var lb=S.settings.lastBackup;if(S.sessions.length&&(!lb||Date.now()-new Date(lb).getTime()>14*864e5))banners+='<button class="card hint warn" data-a="backup"><b>Backup fällig:</b> Letzte Sicherung '+(lb?'am '+dlong(iso(lb)):'noch nie')+'. Jetzt sichern ›</button>';
-  if(!P)return h+'<div class="scroll">'+banners+'<div class="card empty"><div class="big">Noch kein Plan</div><p>Lege einen Plan an oder importiere deine Excel-Tabelle.</p><button class="btn primary full" data-a="newPlan">Neuen Plan anlegen</button><button class="btn ghost full" data-a="go" data-arg="import">Excel importieren</button></div></div>';
+  if(!P)return h+'<div class="scroll">'+banners+'<div class="card empty"><div class="big">Noch kein Plan</div><p>Lege einen Plan an oder importiere deine Excel-Tabelle oder einen PDF-Plan.</p><button class="btn primary full" data-a="newPlan">Neuen Plan anlegen</button><button class="btn ghost full" data-a="go" data-arg="import">Plan importieren (Excel oder PDF)</button></div></div>';
   var w=P.weeks[P.currentWeek]||P.weeks[0];
   var weekNav=P.weeks.length>1?'<div class="weeknav"><button class="btn ghost sm" data-a="week" data-arg="-1" aria-label="Vorherige Woche">'+icon('back')+'</button><span>'+esc(w.name)+' von '+P.weeks.length+'</span><button class="btn ghost sm" data-a="week" data-arg="1" aria-label="Nächste Woche">'+icon('chev')+'</button></div>':'';
   var days=w.days.map(function(d,i){return '<button class="card row item" data-a="openDay" data-arg="'+i+'"><div class="num">'+(i+1)+'</div><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen · '+esc(d.items.slice(0,3).map(function(it){return ex(it.exId)?ex(it.exId).name:'?';}).join(', '))+'</div></div>'+icon('chev')+'</button>';}).join('');
@@ -89,24 +89,27 @@ screens.day=function(){
   var P=plan(),w=P.weeks[P.currentWeek],d=w.days[ui.p.day];if(!d)return screens.plans();
   var modes=ui.p.modes||(ui.p.modes={});
   var allMax=d.items.length&&d.items.every(function(it){return modes[it.exId]==='max';});
-  var items=d.items.map(function(it,i){var e=ex(it.exId);if(!e)return '';var m=modes[it.exId]||'last',b=bestOf(it.exId),l=lastOf(it.exId),val='Noch keine Werte',sub='',cls='muted';
+  var G=ssGroups(d.items);
+  var items=d.items.map(function(it,i){var e=ex(it.exId);if(!e)return '';var g=G[i];var m=modes[it.exId]||'last',b=bestOf(it.exId),l=lastOf(it.exId),val='Noch keine Werte',sub='',cls='muted';
     if(m==='max'&&b){val=setOne(b);sub='1RM '+f(b.v)+' kg · '+dlabel(b.date);cls='acc';}
     if(m==='last'&&l){val=setOne(topSet(l.sets));sub=setTxt(work(l.sets))+' · '+dlabel(l.date);cls='';}var ph=progressHint(it);if(ph)sub+='<br><b class="acc">Steigern: +2,5 kg</b>';
-    return '<div class="card"><div class="row top"><div class="grow"><div class="t">'+esc(e.name)+'</div><div class="s">'+target(it)+'</div></div><div class="seg"><button class="'+(m==='last'?'on':'')+'" data-a="mode" data-arg="'+it.exId+'|last">Letztes</button><button class="'+(m==='max'?'on':'')+'" data-a="mode" data-arg="'+it.exId+'|max">Max</button></div></div><div class="row between mt8"><div class="val '+cls+'">'+val+'</div><div class="s right">'+sub+'</div></div></div>';}).join('');
+    return '<div class="card'+(g?' ss'+(g.pos<g.size-1?' ssnext':''):'')+'"><div class="row top"><div class="grow">'+(g?'<div class="sslbl">Supersatz '+g.tag+'</div>':'')+'<div class="t">'+esc(e.name)+'</div><div class="s">'+target(it)+'</div>'+noteHtml(it)+'</div><div class="seg"><button class="'+(m==='last'?'on':'')+'" data-a="mode" data-arg="'+it.exId+'|last">Letztes</button><button class="'+(m==='max'?'on':'')+'" data-a="mode" data-arg="'+it.exId+'|max">Max</button></div></div><div class="row between mt8"><div class="val '+cls+'">'+val+'</div><div class="s right">'+sub+'</div></div></div>';}).join('');
   return header(d.name,{back:'go',backArg:'plans',backLabel:'Pläne',sub:esc(P.name)+' · '+esc(w.name)+' · '+d.items.length+' Übungen'})+
     '<div class="bar"><span class="s">Alle zeigen:</span><div class="seg"><button class="'+(allMax?'':'on')+'" data-a="modeAll" data-arg="last">Letztes</button><button class="'+(allMax?'on':'')+'" data-a="modeAll" data-arg="max">Max</button></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+ui.p.day+'">Bearbeiten</button></div>'+
     '<div class="scroll list">'+(items||'<div class="card empty">Noch keine Übungen. Tippe auf „Bearbeiten“.</div>')+'</div><div class="foot"><button class="btn primary full" data-a="startDay" data-arg="'+ui.p.day+'">Training starten</button></div>';
 };
+function ssGroups(items){var res=[],gid=0,i=0;while(i<items.length){var j=i;while(j<items.length-1&&items[j].ss)j++;if(j>i){var L=String.fromCharCode(65+gid++);for(var k=i;k<=j;k++)res[k]={start:i,end:j,pos:k-i,size:j-i+1,tag:L+(k-i+1)};}else res[i]=null;i=j+1;}return res;}
+function noteHtml(it){return it.note?'<div class="pnote">'+esc(it.note)+'</div>':'';}
 function rmsHtml(b){if(!b)return '';return '<div class="rms">'+[8,12,20].map(function(r){var w=Math.floor(b.v/(1+r/30)*2)/2;return '<div><b>'+f(w)+' kg</b><span>für '+r+' Wdh.</span></div>';}).join('')+'</div>';}
 function upperReps(t){var m=String(t||'').match(/(\d+)\s*[-–]\s*(\d+)/);if(m)return Number(m[2]);m=String(t||'').match(/^\s*(\d+)/);return m?Number(m[1]):0;}
 function progressHint(it){var up=upperReps(it.reps);if(!up)return null;var h=(history()[it.exId]||[]).slice(-2);if(h.length<2)return null;var ok=h.every(function(x){var w=work(x.sets);return w.length&&w.every(function(s){return s.r>=up;});});return ok?{up:up}:null;}
 function hintHtml(it,btn){var ph=progressHint(it);if(!ph)return '';return '<div class="hint2"><div class="grow"><b>Steigern:</b> Die letzten 2 Trainings hast du in allen Sätzen mindestens '+ph.up+' Wdh. geschafft. Vorschlag: +2,5 kg.</div>'+(btn?'<button class="btn primary sm" data-a="applyInc">Übernehmen</button>':'')+'</div>';}
 function media(e){var u=e.video&&photoUrl(e.video);if(u)return '<video class="vid" src="'+esc(u)+'" controls playsinline loop muted preload="metadata"></video>';return imgHtml(e,true);}
 function restSecs(it){var m=String(it.rest||'').match(/(\d+(?:[.,]\d+)?)/);var v=m?parseFloat(m[1].replace(',','.')):2;return Math.round((v>15?v:v*60));}
-function target(it){var a=[],n=typeof it.sets==='number'?it.sets:it.ps;if(n)a.push(n+' Sätze');if(it.reps)a.push(esc(it.reps)+' Wdh.');if(it.rest)a.push(esc(it.rest)+' min Pause');return a.join(' · ')||'&nbsp;';}
+function target(it){var a=[],n=typeof it.sets==='number'?it.sets:it.ps;if(n)a.push(n+' Sätze');if(it.reps)a.push(esc(it.reps)+(/^\d/.test(it.reps)?' Wdh.':''));if(it.rest)a.push(esc(it.rest)+' min Pause');return a.join(' · ')||'&nbsp;';}
 screens.dayEdit=function(){
   var P=plan(),w=P.weeks[P.currentWeek],d=w.days[ui.p.day];
-  var items=d.items.map(function(it,i){var e=ex(it.exId)||{name:'?'};return '<div class="card"><div class="row"><div class="grow t">'+esc(e.name)+'</div><button class="icon" data-a="itemMove" data-arg="'+i+'|-1" aria-label="Nach oben">'+icon('up')+'</button><button class="icon" data-a="itemMove" data-arg="'+i+'|1" aria-label="Nach unten">'+icon('down')+'</button><button class="icon" data-a="itemDel" data-arg="'+i+'" aria-label="Entfernen">'+icon('trash')+'</button></div><div class="grid3 mt8"><label>Sätze<input inputmode="numeric" data-in="item" data-arg="'+i+'|sets" value="'+esc(it.sets||'')+'"></label><label>Wdh.<input data-in="item" data-arg="'+i+'|reps" value="'+esc(it.reps||'')+'" placeholder="z. B. 8–10"></label><label>Pause (min)<input data-in="item" data-arg="'+i+'|rest" value="'+esc(it.rest||'')+'"></label></div></div>';}).join('');
+  var items=d.items.map(function(it,i){var e=ex(it.exId)||{name:'?'};return '<div class="card"><div class="row"><div class="grow t">'+esc(e.name)+'</div><button class="icon" data-a="itemMove" data-arg="'+i+'|-1" aria-label="Nach oben">'+icon('up')+'</button><button class="icon" data-a="itemMove" data-arg="'+i+'|1" aria-label="Nach unten">'+icon('down')+'</button><button class="icon" data-a="itemDel" data-arg="'+i+'" aria-label="Entfernen">'+icon('trash')+'</button></div><div class="grid3 mt8"><label>Sätze<input inputmode="numeric" data-in="item" data-arg="'+i+'|sets" value="'+esc(it.sets||'')+'"></label><label>Wdh.<input data-in="item" data-arg="'+i+'|reps" value="'+esc(it.reps||'')+'" placeholder="z. B. 8–10"></label><label>Pause (min)<input data-in="item" data-arg="'+i+'|rest" value="'+esc(it.rest||'')+'"></label></div><label class="field mt8">Hinweis<input data-in="item" data-arg="'+i+'|note" value="'+esc(it.note||'')+'" placeholder="optional"></label>'+(i<d.items.length-1?'<button class="btn ghost sm full mt8 ssbtn'+(it.ss?' on':'')+'" data-a="ssToggle" data-arg="'+i+'">'+(it.ss?'✓ Supersatz mit der nächsten Übung':'+ Supersatz mit der nächsten Übung')+'</button>':'')+'</div>';}).join('');
   return header('Tag bearbeiten',{back:'openDay',backArg:ui.p.day,backLabel:'Fertig',sub:'Änderungen gelten für '+esc(w.name)})+'<div class="scroll list"><label class="field">Name des Tages<input data-in="dayName" value="'+esc(d.name)+'"></label>'+items+'<button class="btn ghost full" data-a="pickEx" data-arg="addToDay">+ Übung hinzufügen</button><button class="btn danger full" data-a="delDay">Tag löschen</button></div>';
 };
 screens.planEdit=function(){
@@ -114,12 +117,12 @@ screens.planEdit=function(){
   var days=w.days.map(function(d,i){return '<div class="card row"><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen</div></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+i+'">Bearbeiten</button></div>';}).join('');
   return header('Plan bearbeiten',{back:'go',backArg:'plans',backLabel:'Fertig'})+'<div class="scroll list"><label class="field">Name des Plans<input data-in="planName" value="'+esc(P.name)+'"></label><div class="lbl">Tage in '+esc(w.name)+'</div>'+days+'<button class="btn ghost full" data-a="addDay">+ Tag hinzufügen</button><div class="lbl mt">Wochen</div><div class="card s">Der Plan hat '+P.weeks.length+' Woche(n). Eine neue Woche übernimmt alle Tage der aktuellen Woche.</div><button class="btn ghost full" data-a="addWeek">+ Woche hinzufügen (Kopie von '+esc(w.name)+')</button><button class="btn danger full" data-a="delPlan">Plan löschen</button></div>';
 };
-var APP_VERSION='2.1';
+var APP_VERSION='2.2';
 screens.more=function(){
   var n=S.sessions.length;
   return header('Einstellungen',{back:'go',backArg:'plans',backLabel:'Pläne'})+'<div class="scroll list">'+
   '<button class="card row item" data-a="newPlan"><div class="grow"><div class="t">Neuen Plan anlegen</div></div>'+icon('chev')+'</button>'+
-  '<button class="card row item" data-a="go" data-arg="import"><div class="grow"><div class="t">Excel importieren</div><div class="s">Plan und Trainingswerte aus deiner Tabelle übernehmen</div></div>'+icon('chev')+'</button>'+
+  '<button class="card row item" data-a="go" data-arg="import"><div class="grow"><div class="t">Plan importieren</div><div class="s">Aus deiner Excel-Tabelle (mit Trainingswerten) oder aus einem PDF-Plan</div></div>'+icon('chev')+'</button>'+
   '<button class="card row item" data-a="backup"><div class="grow"><div class="t">Backup exportieren</div><div class="s">Letzte Sicherung: '+(S.settings.lastBackup?dlong(iso(S.settings.lastBackup)):'noch nie')+'</div></div>'+icon('chev')+'</button>'+
   '<label class="card row item"><div class="grow"><div class="t">Backup laden</div><div class="s">Ersetzt alle Daten in der App</div></div><input type="file" accept=".json,application/json" data-file="restore" hidden>'+icon('chev')+'</label>'+
   '<button class="card row item" data-a="cacheImages"><div class="grow"><div class="t">Übungsbilder offline speichern</div><div class="s" id="imgStatus">Einmal im WLAN ausführen, dann sind alle Bilder im Gym verfügbar</div></div>'+icon('chev')+'</button>'+
@@ -127,7 +130,7 @@ screens.more=function(){
   '<div class="card"><div class="lbl">Pausen-Timer</div><label class="toggle mt8"><span>Nach jedem Satz starten</span><input type="checkbox" data-a="toggleSet" data-arg="rest"'+(S.settings.rest!==false?' checked':'')+'></label><label class="toggle mt8"><span>Ton am Ende der Pause</span><input type="checkbox" data-a="toggleSet" data-arg="sound"'+(S.settings.sound!==false?' checked':'')+'></label><div class="s mt8">Die Dauer kommt aus der Pausenangabe im Plan (z. B. „3 - 4“ = 3 Minuten), sonst 2 Minuten. Bei gesperrtem Bildschirm kann iOS den Ton nicht abspielen.</div></div>'+
   '<div class="card s" id="storeInfo">'+n+' Trainings gespeichert.</div>'+
   '<div class="card s">App-Version '+APP_VERSION+'</div>'+
-  '<div class="card s">Übungsbilder: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a>, nur für die private Nutzung. Excel-Import mit SheetJS (Apache-2.0).</div></div>';
+  '<div class="card s">Übungsbilder: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a>, nur für die private Nutzung. Excel-Import mit SheetJS, PDF-Import mit pdf.js (beide Apache-2.0).</div></div>';
 };
 
 // ----- Übungsauswahl (für Plan, Training, Tausch) -----
@@ -151,13 +154,14 @@ screens.train=function(){
   var oi=Math.min(A.openIdx||0,A.items.length-1),cur=A.items[oi];
   var top='<header class="hd"><div class="hrow"><div><div class="lbl acc">Training läuft</div><h1 class="h2">'+esc(A.title)+'</h1></div><div class="row g8"><div class="timer"><div id="timer">'+dur(Date.now()-A.start)+'</div><span>Dauer</span></div><button class="btn primary" data-a="finishAsk">Beenden</button></div></div></header>';
   if(!cur)return top+'<div class="scroll list"><div class="card empty">Noch keine Übung.</div><button class="btn ghost full" data-a="pickEx" data-arg="addToTraining">+ Übung hinzufügen</button></div>';
-  var e=ex(cur.exId),l=lastOf(cur.exId),b=bestOf(cur.exId);
+  var e=ex(cur.exId),l=lastOf(cur.exId),b=bestOf(cur.exId),G=ssGroups(A.items),g=G[oi];
+  var ssInfo=g?'<div class="sslbl mt8">Supersatz '+g.tag+' · abwechselnd mit '+A.items.slice(g.start,g.end+1).filter(function(x,k){return k!==g.pos;}).map(function(x){return esc(ex(x.exId).name);}).join(', ')+'</div>':'';
   var wi=0;var sets=cur.sets.map(function(s,j){if(!s.warm)wi++;return '<div class="setrow'+(s.warm?' warmrow':'')+'"><button class="nbtn'+(s.warm?' warm':'')+'" data-a="setWarm" data-arg="'+j+'" aria-label="Als Aufwärmsatz markieren">'+(s.warm?'A':wi)+'</button><button class="valbtn" data-a="wheel" data-arg="'+j+'">'+f(s.w)+'</button><button class="valbtn sm" data-a="wheel" data-arg="'+j+'">'+s.r+'</button><div class="rm">'+(s.r?f(rm(s.w,s.r)):'–')+'</div><button class="icon'+(s.done?' done':'')+'" data-a="setDone" data-arg="'+j+'" aria-label="Satz erledigt">'+icon('check')+'</button><button class="icon" data-a="setDel" data-arg="'+j+'" aria-label="Satz löschen">'+icon('trash')+'</button></div>';}).join('');
-  var curCard='<div class="card curex"><div class="row top between"><div class="grow"><div class="lbl acc">Übung '+(oi+1)+' von '+A.items.length+'</div><div class="t big">'+esc(e.name)+'</div><div class="s">'+(cur.from?'getauscht statt '+esc(ex(cur.from).name)+' · ':'')+target(cur)+'</div></div><button class="btn primary sm" data-a="nextEx">'+(oi===A.items.length-1?'Zur 1. Übung':'Nächste ›')+'</button></div>'+media(e)+notesHtml(e)+
+  var curCard='<div class="card curex"><div class="row top between"><div class="grow"><div class="lbl acc">Übung '+(oi+1)+' von '+A.items.length+'</div><div class="t big">'+esc(e.name)+'</div><div class="s">'+(cur.from?'getauscht statt '+esc(ex(cur.from).name)+' · ':'')+target(cur)+'</div>'+ssInfo+noteHtml(cur)+'</div><button class="btn primary sm" data-a="nextEx">'+(oi===A.items.length-1?'Zur 1. Übung':'Nächste ›')+'</button></div>'+media(e)+notesHtml(e)+
     '<div class="grid2 mt8"><div class="stat"><div class="lbl">Letztes '+(l?dlabel(l.date):'')+'</div><div class="v">'+(l?setTxt(work(l.sets)):'noch keine Werte')+'</div></div><div class="stat"><div class="lbl">Max · 1RM</div><div class="v acc">'+(b?f(b.v)+' kg':'–')+'</div><div class="s">'+(b?'aus '+setOne(b)+' · '+dlabel(b.date):'')+'</div></div></div>'+
     rmsHtml(b)+hintHtml(cur,true)+'<div class="sethead"><div class="n">Satz</div><div class="c">'+(e.type==='bw'?'+kg':'kg')+'</div><div class="c sm">Wdh.</div><div class="rm">1RM</div><div class="pad2"></div></div>'+sets+
     '<div class="grid3 mt8"><button class="btn ghost" data-a="addSet">+ Satz</button><button class="btn ghost" data-a="notes">Notizen</button><button class="btn ghost" data-a="swap">Tauschen</button></div></div>';
-  var others=A.items.map(function(it,i){if(i===oi)return '';var dn=it.sets.filter(function(s){return s.done;}).length;return '<button class="card row item" data-a="openEx" data-arg="'+i+'"><div class="num sm">'+(i+1)+'</div><div class="grow"><div class="t">'+esc(ex(it.exId).name)+'</div><div class="s">'+(it.from?'getauscht · ':'')+target(it)+'</div></div><div class="cnt'+(dn&&dn===it.sets.length?' acc':'')+'">'+dn+'/'+it.sets.length+'</div></button>';}).join('');
+  var others=A.items.map(function(it,i){if(i===oi)return '';var dn=it.sets.filter(function(s){return s.done;}).length;return '<button class="card row item'+(G[i]?' ss':'')+'" data-a="openEx" data-arg="'+i+'"><div class="num sm">'+(G[i]?G[i].tag:(i+1))+'</div><div class="grow"><div class="t">'+esc(ex(it.exId).name)+'</div><div class="s">'+(it.from?'getauscht · ':'')+target(it)+'</div></div><div class="cnt'+(dn&&dn===it.sets.length?' acc':'')+'">'+dn+'/'+it.sets.length+'</div></button>';}).join('');
   return top+'<div class="scroll list withrest">'+curCard+'<div class="lbl mt">Weitere Übungen</div>'+others+'<button class="btn ghost full" data-a="pickEx" data-arg="addToTraining">+ Übung hinzufügen</button><button class="btn danger full" data-a="discard">Training verwerfen</button></div>';
 };
 screens.summary=function(){
@@ -248,15 +252,15 @@ screens.session=function(){
 // ----- Import -----
 screens.import=function(){
   var R=ui.p.res;
-  if(!R)return header('Excel importieren',{back:'go',backArg:'plans',backLabel:'Abbrechen'})+'<div class="scroll list"><div class="card"><p>Wähle deine Tabelle (Excel .xlsx oder CSV). Aus Numbers exportierst du sie über „Teilen“ → „Exportieren“ → „Excel“.</p><p class="s">Erwarteter Aufbau: ein Blatt pro Woche, Zeilen „DAY 1 - PULL #1“, darunter „EXERCISE | SETS | REPS | REST | … | SET 1 | SET 2“ und Satz-Zellen „Gewicht; Wdh.“.</p><label class="btn primary full">Datei wählen<input type="file" accept=".xlsx,.xls,.csv" data-file="excel" hidden></label></div></div>';
+  if(!R)return header('Plan importieren',{back:'go',backArg:'plans',backLabel:'Abbrechen'})+'<div class="scroll list"><div class="card"><p><b>Excel:</b> Wähle deine Tabelle (Excel .xlsx oder CSV). Aus Numbers exportierst du sie über „Teilen“ → „Exportieren“ → „Excel“.</p><p class="s">Erwarteter Aufbau: ein Blatt pro Woche, Zeilen „DAY 1 - PULL #1“, darunter „EXERCISE | SETS | REPS | REST | … | SET 1 | SET 2“ und Satz-Zellen „Gewicht; Wdh.“.</p><p><b>PDF:</b> Trainingspläne als PDF mit echtem Text (z. B. ATHLEAN-X): Wochen „WEEK 1 WORKOUT“, Tage „DAY 1 …“ und Tabellen „EXERCISE | SETS | REPS | COMMENTS“. Cardio-Tage ohne Tabelle werden ausgelassen, die Kommentare landen als Hinweis bei der Übung.</p><label class="btn primary full">Datei wählen<input type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf" data-file="excel" hidden></label></div></div>';
   var sets=0,sessions=0;R.weeks.forEach(function(w){w.days.forEach(function(d){var has=false;d.items.forEach(function(it){sets+=it.done.length;if(it.done.length)has=true;});if(has)sessions++;});});
   var names={};R.weeks.forEach(function(w){w.days.forEach(function(d){d.items.forEach(function(it){names[it.name]=1;});});});
   var opts=Object.keys(S.exercises).map(ex).sort(function(a,b){return a.name.localeCompare(b.name,'de');});
   var rows=Object.keys(names).sort().map(function(n){var m=R.map[n];return '<div class="maprow"><div class="s">'+esc(n)+'</div><select data-in="impMap" data-arg="'+esc(n)+'"><option value="__new"'+(m==='__new'?' selected':'')+'>+ Neu anlegen</option>'+opts.map(function(e){return '<option value="'+e.id+'"'+(m===e.id?' selected':'')+'>'+esc(e.name)+'</option>';}).join('')+'</select></div>';}).join('');
   return header('Import-Vorschau',{back:'go',backArg:'import',backLabel:'Andere Datei',sub:esc(R.file)})+'<div class="scroll list">'+
-    '<div class="card"><div class="lbl">Erkannt</div><p>'+R.weeks.length+' Blätter: '+esc(R.weeks.map(function(w){return w.name;}).join(', '))+'<br>'+sessions+' Trainings mit '+sets+' Sätzen<br>'+Object.keys(names).length+' verschiedene Übungen</p></div>'+
+    (R.kind==='pdf'?'<div class="card"><div class="lbl">Erkannt</div><p>'+R.weeks.length+' Wochen: '+esc(R.weeks.map(function(w){return w.name+' ('+w.days.length+' Tage)';}).join(', '))+'<br>'+Object.keys(names).length+' verschiedene Übungen'+(R.restMin?'<br>Pause laut Plan: '+esc(R.restMin)+' min':'')+'</p><p class="s">Ein PDF enthält nur den Plan, keine eigenen Werte. Es werden also keine Trainings angelegt.</p></div>':'<div class="card"><div class="lbl">Erkannt</div><p>'+R.weeks.length+' Blätter: '+esc(R.weeks.map(function(w){return w.name;}).join(', '))+'<br>'+sessions+' Trainings mit '+sets+' Sätzen<br>'+Object.keys(names).length+' verschiedene Übungen</p></div>')+
     '<label class="field">Name des Plans<input data-in="impName" value="'+esc(R.name)+'"></label>'+
-    '<label class="field">Woche 1 begann am<input type="date" data-in="impStart" value="'+esc(R.start)+'"></label><div class="s">Die Tabelle hat keine Daten. Tag 1 von Woche 1 bekommt dieses Datum, jeder weitere Tag einen Tag später, jede Woche 7 Tage später.</div>'+
+    (R.kind==='pdf'?'':'<label class="field">Woche 1 begann am<input type="date" data-in="impStart" value="'+esc(R.start)+'"></label><div class="s">Die Tabelle hat keine Daten. Tag 1 von Woche 1 bekommt dieses Datum, jeder weitere Tag einen Tag später, jede Woche 7 Tage später.</div>')+
     '<div class="card"><div class="lbl">Übungen zuordnen</div>'+rows+'</div>'+
     (R.skipped.length?'<div class="card"><div class="lbl">Übersprungen ('+R.skipped.length+')</div>'+R.skipped.map(function(x){return '<div class="s">„'+esc(x.text)+'“ · '+esc(x.ex)+' · '+esc(x.sheet)+'</div>';}).join('')+'</div>':'')+
     '<button class="btn primary full" data-a="impDo">Importieren</button></div>';
@@ -289,7 +293,7 @@ function confirmSheet(title,text,yes,fn,danger){ui.sheet={type:'confirm',title:t
 
 // ---------- Aktionen ----------
 function curWeek(){var P=plan();return P.weeks[P.currentWeek];}
-function makeItems(day){return day.items.map(function(it){var l=lastOf(it.exId),src=l?l.sets:[],n=it.sets?it.sets+src.filter(function(x){return x.warm;}).length:(src.length||2);var sets=[];for(var i=0;i<n;i++){var b=src[Math.min(i,src.length-1)]||{w:ex(it.exId).type==='bw'?0:20,r:10};sets.push({w:b.w,r:b.r,done:false,warm:!!b.warm});}return {exId:it.exId,sets:sets,from:null,ps:it.sets,reps:it.reps,rest:it.rest};});}
+function makeItems(day){return day.items.map(function(it){var l=lastOf(it.exId),src=l?l.sets:[],n=it.sets?it.sets+src.filter(function(x){return x.warm;}).length:(src.length||2);var sets=[];for(var i=0;i<n;i++){var b=src[Math.min(i,src.length-1)]||{w:ex(it.exId).type==='bw'?0:20,r:10};sets.push({w:b.w,r:b.r,done:false,warm:!!b.warm});}return {exId:it.exId,sets:sets,from:null,ps:it.sets,reps:it.reps,rest:it.rest,note:it.note||'',ss:!!it.ss};});}
 var A_={
   go:function(a,el){var p={};if(el.dataset.arg2!=null)p.day=Number(el.dataset.arg2);var tabOf={plans:'plans',planEdit:'plans',dayEdit:'plans',import:'plans',more:'plans',catalog:'catalog',stats:'stats',train:'train'};go(a,p,tabOf[a]);},
   tab:function(a){if(a==='plans')go('plans',{},'plans');else if(a==='train')go('train',{},'train');else if(a==='catalog')go('catalog',{},'catalog');else go('stats',{},'stats');},
@@ -319,7 +323,13 @@ var A_={
   nextEx:function(){var A=S.active;A.openIdx=(A.openIdx+1)%A.items.length;save();ui.keepScroll=false;render();$view.querySelector('.scroll').scrollTop=0;},
   wheel:function(a){ui.sheet={type:'wheel',j:Number(a)};renderSheet();},
   sheetClose:function(){ui.sheet=null;render();},
-  setDone:function(a){var it=S.active.items[S.active.openIdx],s=it.sets[Number(a)];s.done=!s.done;if(s.done&&S.settings.rest!==false){var sec=restSecs(it);S.active.restEnd=Date.now()+sec*1000;S.active.restTotal=sec;S.active.restRang=false;}save();render();},
+  setDone:function(a){var A=S.active,oi=A.openIdx,it=A.items[oi],s=it.sets[Number(a)];s.done=!s.done;
+    var g=ssGroups(A.items)[oi],open=function(k){return A.items[k].sets.some(function(x){return !x.done;});};
+    if(s.done&&g&&g.pos<g.size-1){for(var k=oi+1;k<=g.end;k++)if(open(k)){A.openIdx=k;save();ui.keepScroll=false;render();$view.querySelector('.scroll').scrollTop=0;toast('Supersatz: weiter mit '+ex(A.items[k].exId).name);return;}}
+    if(s.done&&S.settings.rest!==false){var sec=restSecs(it);A.restEnd=Date.now()+sec*1000;A.restTotal=sec;A.restRang=false;}
+    if(s.done&&g&&g.pos===g.size-1){for(var k2=g.start;k2<g.end;k2++)if(open(k2)){A.openIdx=k2;save();ui.keepScroll=false;render();$view.querySelector('.scroll').scrollTop=0;toast('Pause, dann wieder '+ex(A.items[k2].exId).name);return;}}
+    save();render();},
+  ssToggle:function(a){var it=curWeek().days[ui.p.day].items[Number(a)];it.ss=!it.ss;save();render();},
   setWarm:function(a){var s=S.active.items[S.active.openIdx].sets[Number(a)];s.warm=!s.warm;save();render();},
   applyInc:function(){var it=S.active.items[S.active.openIdx];it.sets.forEach(function(s){if(!s.done&&!s.warm)s.w+=2.5;});save();render();toast('+2,5 kg auf die offenen Sätze');},
   restAdd:function(a){var A=S.active;if(!A||!A.restEnd)return;A.restEnd+=Number(a)*1000;A.restRang=false;save();tick();},
@@ -393,7 +403,17 @@ function cacheImages(){
       c.match(urls[i]).then(function(hit){if(hit){done++;return;}return fetch(urls[i],{mode:'cors'}).then(function(r){if(!r.ok)throw 0;return c.put(urls[i],r);}).then(function(){done++;});}).catch(function(){fail++;}).then(function(){el.textContent='Lade Bilder … '+(i+1)+' von '+urls.length;one(i+1);});}
     one(0);});
 }
-function matchName(n){var k=n.toLowerCase().replace(/[^a-z0-9äöüß]/g,'');var hit=null;Object.keys(S.exercises).forEach(function(id){var e=ex(id);[e.name].concat(e.alias).forEach(function(x){if(x.toLowerCase().replace(/[^a-z0-9äöüß]/g,'')===k)hit=hit||id;});});return hit||'__new';}
+function nameKey(x){return String(x).toLowerCase().replace(/\bdb\b/g,'dumbbell').replace(/\bbb\b/g,'barbell').replace(/-/g,' ').split(/\s+/).map(function(w){w=w.replace(/[^a-z0-9äöüß]/g,'');return w.length>3?w.replace(/(es|s)$/,''):w;}).join('');}
+function matchName(n){var ks=[function(x){return String(x).toLowerCase().replace(/[^a-z0-9äöüß]/g,'');},nameKey];for(var q=0;q<ks.length;q++){var k=ks[q](n),hit=null;Object.keys(S.exercises).forEach(function(id){var e=ex(id);[e.name].concat(e.alias).forEach(function(x){if(ks[q](x)===k)hit=hit||id;});});if(hit)return hit;}return '__new';}
+function readPlan(file){
+  if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){toast('Lese PDF …');
+    PdfImport.readFile(file).then(function(R){
+      if(!R.weeks.length){toast('Keine Tabelle „EXERCISE | SETS | REPS“ unter „DAY …“ gefunden');return;}
+      R.kind='pdf';R.map={};R.weeks.forEach(function(w){w.days.forEach(function(d){d.items.forEach(function(it){R.map[it.name]=matchName(it.name);});});});
+      R.file=file.name;R.name=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ');R.start=iso(new Date());go('import',{res:R},'plans');
+    }).catch(function(e){toast('PDF konnte nicht gelesen werden: '+e.message);});return;}
+  readExcel(file);
+}
 function readExcel(file){
   toast('Lese Datei …');
   PlanImport.readFile(file).then(function(R){
@@ -408,11 +428,11 @@ function impDo(){
   var R=ui.p.res,idFor={};
   Object.keys(R.map).forEach(function(n){var id=R.map[n];if(id==='__new'){id='u_'+uid();S.exercises[id]={id:id,name:n,alias:[n],group:'Sonstige',equip:'',type:'w',img:null,steps:[],notesExec:'',notesEquip:'',photos:[],custom:true};}else if(ex(id).alias.indexOf(n)<0&&ex(id).name!==n)ex(id).alias.push(n);idFor[n]=id;});
   var P={id:uid(),name:R.name||'Importierter Plan',currentWeek:0,weeks:[]},start=new Date(R.start+'T12:00:00'),lastW=-1,nS=0;
-  R.weeks.forEach(function(w,wi){var W={name:w.name,days:[]};w.days.forEach(function(d,di){W.days.push({name:d.name,items:d.items.map(function(it){return {exId:idFor[it.name],sets:it.sets,reps:it.reps,rest:it.rest};})});
+  R.weeks.forEach(function(w,wi){var W={name:w.name,days:[]};w.days.forEach(function(d,di){W.days.push({name:d.name,items:d.items.map(function(it){var o={exId:idFor[it.name],sets:it.sets,reps:it.reps,rest:it.rest};if(it.note)o.note=it.note;return o;})});
     var items=d.items.filter(function(it){return it.done.length;}).map(function(it){return {exId:idFor[it.name],from:null,sets:it.done.map(function(s){return s.note?{w:s.w,r:s.r,note:s.note}:{w:s.w,r:s.r};})};});
     if(items.length){var dt=new Date(start);dt.setDate(dt.getDate()+wi*7+di);S.sessions.push({id:uid(),date:iso(dt),start:dt.getTime(),end:null,planId:P.id,week:wi,dayIdx:di,title:d.name,items:items,source:'import'});lastW=wi;nS++;}});P.weeks.push(W);});
   P.currentWeek=Math.min(P.weeks.length-1,lastW+1);S.plans.push(P);S.activePlan=P.id;invalidate();saveNow();
-  go('plans',{},'plans');toast('Importiert: '+nS+' Trainings');
+  go('plans',{},'plans');toast(R.kind==='pdf'?'Plan importiert':'Importiert: '+nS+' Trainings');
 }
 
 // ---------- Eingaben ----------
@@ -430,7 +450,7 @@ function onInput(el){
 }
 function onFile(el){
   var file=el.files&&el.files[0];if(!file)return;var k=el.dataset.file;
-  if(k==='excel')readExcel(file);
+  if(k==='excel')readPlan(file);
   else if(k==='restore')restore(file);
   else if(k==='video'){if(file.size>80*1048576){toast('Video ist zu groß (über 80 MB). Bitte kürzer aufnehmen.');el.value='';return;}var vid='v_'+uid();DB.setPhoto(vid,file).then(function(){photoUrls[vid]=URL.createObjectURL(file);var old=ui.p.draft.video;if(old)DB.delPhoto(old);ui.p.draft.video=vid;render();});}
   else if(k==='photo'){var i=Number(el.dataset.arg);shrink(file).then(function(blob){var pid='p_'+uid();return DB.setPhoto(pid,blob).then(function(){photoUrls[pid]=URL.createObjectURL(blob);var old=ui.p.draft.photos[i];if(old)DB.delPhoto(old);ui.p.draft.photos[i]=pid;render();});}).catch(function(e){toast('Foto-Fehler: '+e.message);});}
