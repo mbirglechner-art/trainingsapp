@@ -125,7 +125,7 @@ screens.planEdit=function(){
   var days=w.days.map(function(d,i){return '<div class="card row"><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen</div></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+i+'">Bearbeiten</button></div>';}).join('');
   return header('Plan bearbeiten',{back:'go',backArg:'plans',backLabel:'Fertig'})+'<div class="scroll list"><label class="field">Name des Plans<input data-in="planName" value="'+esc(P.name)+'"></label><div class="lbl">Tage in '+esc(w.name)+'</div>'+days+'<button class="btn ghost full" data-a="addDay">+ Tag hinzufügen</button><div class="lbl mt">Wochen</div><div class="card s">Der Plan hat '+P.weeks.length+' Woche(n). Eine neue Woche übernimmt alle Tage der aktuellen Woche.</div><button class="btn ghost full" data-a="dupPlan">Ganzen Plan duplizieren</button><button class="btn ghost full" data-a="addWeek">+ Woche hinzufügen (Kopie von '+esc(w.name)+')</button><button class="btn danger full" data-a="delPlan">Plan löschen</button></div>';
 };
-var APP_VERSION='2.3';
+var APP_VERSION='2.4';
 screens.more=function(){
   var n=S.sessions.length;
   return header('Einstellungen',{back:'go',backArg:'plans',backLabel:'Pläne'})+'<div class="scroll list">'+
@@ -260,7 +260,7 @@ screens.session=function(){
 // ----- Import -----
 screens.import=function(){
   var R=ui.p.res;
-  if(!R)return header('Plan importieren',{back:'go',backArg:'plans',backLabel:'Abbrechen'})+'<div class="scroll list"><div class="card"><p><b>Excel:</b> Wähle deine Tabelle (Excel .xlsx oder CSV). Aus Numbers exportierst du sie über „Teilen“ → „Exportieren“ → „Excel“.</p><p class="s">Erwarteter Aufbau: ein Blatt pro Woche, Zeilen „DAY 1 - PULL #1“, darunter „EXERCISE | SETS | REPS | REST | … | SET 1 | SET 2“ und Satz-Zellen „Gewicht; Wdh.“.</p><p><b>PDF:</b> Trainingspläne als PDF mit echtem Text (z. B. ATHLEAN-X): Wochen „WEEK 1 WORKOUT“, Tage „DAY 1 …“ und Tabellen „EXERCISE | SETS | REPS | COMMENTS“. Cardio-Tage ohne Tabelle werden ausgelassen, die Kommentare landen als Hinweis bei der Übung.</p><label class="btn primary full">Datei wählen<input type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf" data-file="excel" hidden></label></div></div>';
+  if(!R)return header('Plan importieren',{back:'go',backArg:'plans',backLabel:'Abbrechen'})+'<div class="scroll list"><div class="card"><p><b>Excel:</b> Wähle deine Tabelle (Excel .xlsx oder CSV). Aus Numbers exportierst du sie über „Teilen“ → „Exportieren“ → „Excel“.</p><p class="s">Erwarteter Aufbau: ein Blatt pro Woche, Zeilen „DAY 1 - PULL #1“, darunter „EXERCISE | SETS | REPS | REST | … | SET 1 | SET 2“ und Satz-Zellen „Gewicht; Wdh.“.</p><p><b>PDF:</b> Trainingspläne als PDF mit echtem Text (z. B. ATHLEAN-X): Wochen „WEEK 1 …“, Tage „DAY 1 …“, darunter eine Tabelle „EXERCISE | SETS | REPS | COMMENTS“ oder Zeilen wie „Barbell Squats - 4 x 10-12 RM“. Cardio-Tage ohne Tabelle werden ausgelassen, die Kommentare landen als Hinweis bei der Übung.</p><label class="btn primary full">Datei wählen<input type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf" data-file="excel" hidden></label></div></div>';
   var sets=0,sessions=0;R.weeks.forEach(function(w){w.days.forEach(function(d){var has=false;d.items.forEach(function(it){sets+=it.done.length;if(it.done.length)has=true;});if(has)sessions++;});});
   var names={};R.weeks.forEach(function(w){w.days.forEach(function(d){d.items.forEach(function(it){names[it.name]=1;});});});
   var opts=Object.keys(S.exercises).map(ex).sort(function(a,b){return a.name.localeCompare(b.name,'de');});
@@ -436,8 +436,8 @@ function cacheImages(){
       c.match(urls[i]).then(function(hit){if(hit){done++;return;}return fetch(urls[i],{mode:'cors'}).then(function(r){if(!r.ok)throw 0;return c.put(urls[i],r);}).then(function(){done++;});}).catch(function(){fail++;}).then(function(){el.textContent='Lade Bilder … '+(i+1)+' von '+urls.length;one(i+1);});}
     one(0);});
 }
-function nameKey(x){return String(x).toLowerCase().replace(/\bdb\b/g,'dumbbell').replace(/\bbb\b/g,'barbell').replace(/-/g,' ').split(/\s+/).map(function(w){w=w.replace(/[^a-z0-9äöüß]/g,'');return w.length>3?w.replace(/(es|s)$/,''):w;}).join('');}
-function matchName(n){var ks=[function(x){return String(x).toLowerCase().replace(/[^a-z0-9äöüß]/g,'');},nameKey];for(var q=0;q<ks.length;q++){var k=ks[q](n),hit=null;Object.keys(S.exercises).forEach(function(id){var e=ex(id);[e.name].concat(e.alias).forEach(function(x){if(ks[q](x)===k)hit=hit||id;});});if(hit)return hit;}return '__new';}
+function nameKey(x){return String(x).toLowerCase().replace(/\balt\b\.?/g,'alternating').replace(/\bohp\b/g,'overhead press').replace(/\bez bar\b/g,'ez').replace(/\bdb\b/g,'dumbbell').replace(/\bbb\b/g,'barbell').replace(/-/g,' ').split(/\s+/).map(function(w){w=w.replace(/[^a-z0-9äöüß]/g,'');return w.length>3?w.replace(/(es|s)$/,''):w;}).join('');}
+function matchName(n){var ks=[function(x){return String(x).toLowerCase().replace(/[^a-z0-9äöüß]/g,'');},nameKey,function(x){return nameKey(String(x).replace(/\b(weighted|barbell|bb)\b/gi,' '));}];for(var q=0;q<ks.length;q++){var k=ks[q](n),hit=null;Object.keys(S.exercises).forEach(function(id){var e=ex(id);[e.name].concat(e.alias).forEach(function(x){if(ks[q](x)===k)hit=hit||id;});});if(hit)return hit;}return '__new';}
 function readPlan(file){
   if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){toast('Lese PDF …');
     PdfImport.readFile(file).then(function(R){
@@ -459,7 +459,7 @@ function readExcel(file){
 }
 function impDo(){
   var R=ui.p.res,idFor={};
-  Object.keys(R.map).forEach(function(n){var id=R.map[n];if(id==='__new'){id='u_'+uid();S.exercises[id]={id:id,name:n,alias:[n],group:'Sonstige',equip:'',type:'w',img:null,steps:[],notesExec:'',notesEquip:'',photos:[],custom:true};}else if(ex(id).alias.indexOf(n)<0&&ex(id).name!==n)ex(id).alias.push(n);idFor[n]=id;});
+  var newByKey={};Object.keys(R.map).forEach(function(n){var id=R.map[n];if(id==='__new'&&newByKey[nameKey(n)]){id=newByKey[nameKey(n)];if(ex(id).alias.indexOf(n)<0)ex(id).alias.push(n);}else if(id==='__new'){id='u_'+uid();newByKey[nameKey(n)]=id;S.exercises[id]={id:id,name:n,alias:[n],group:'Sonstige',equip:'',type:'w',img:null,steps:[],notesExec:'',notesEquip:'',photos:[],custom:true};}else if(ex(id).alias.indexOf(n)<0&&ex(id).name!==n)ex(id).alias.push(n);idFor[n]=id;});
   var P={id:uid(),name:R.name||'Importierter Plan',currentWeek:0,weeks:[]},start=new Date(R.start+'T12:00:00'),lastW=-1,nS=0;
   R.weeks.forEach(function(w,wi){var W={name:w.name,days:[]};w.days.forEach(function(d,di){W.days.push({name:d.name,items:d.items.map(function(it){var o={exId:idFor[it.name],sets:it.sets,reps:it.reps,rest:it.rest};if(it.note)o.note=it.note;return o;})});
     var items=d.items.filter(function(it){return it.done.length;}).map(function(it){return {exId:idFor[it.name],from:null,sets:it.done.map(function(s){return s.note?{w:s.w,r:s.r,note:s.note}:{w:s.w,r:s.r};})};});
@@ -516,7 +516,7 @@ function boot(){
   DB.get('state').then(function(st){
     S=st||freshState();
     // neue Katalogübungen aus späteren App-Versionen ergänzen
-    CATALOG.forEach(function(c){if(!S.exercises[c.id]&&!(S.deleted&&S.deleted[c.id]))S.exercises[c.id]={id:c.id,name:c.n,alias:c.a.slice(),group:c.g,equip:c.q,type:c.t,img:c.img,steps:c.s.slice(),notesExec:'',notesEquip:'',photos:[],custom:false};});
+    CATALOG.forEach(function(c){var e0=S.exercises[c.id];if(e0)c.a.forEach(function(x){if(e0.alias.indexOf(x)<0)e0.alias.push(x);});if(!S.exercises[c.id]&&!(S.deleted&&S.deleted[c.id]))S.exercises[c.id]={id:c.id,name:c.n,alias:c.a.slice(),group:c.g,equip:c.q,type:c.t,img:c.img,steps:c.s.slice(),notesExec:'',notesEquip:'',photos:[],custom:false};});
     if(!st)saveNow();
     return loadPhotos();
   }).then(function(){

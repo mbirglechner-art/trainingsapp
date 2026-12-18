@@ -18,21 +18,42 @@
     var t=clean(s).replace(/\(F\)/i,'').replace(/RM/i,'').replace(/\bsec(onds?)?\b/i,'s').replace(/-/g,'–').trim();
     if(/^F$/i.test(t))return 'bis Versagen';if(t==='?')return '';return t;
   }
+  // Teile einer Zeile, die durch große Lücken getrennt sind (z. B. Übung links, Hinweis rechts)
+  function segments(L){var out=[],cur=null,end=-1e9;L.items.forEach(function(t){if(!cur||t.x-end>25){cur=[];out.push(cur);}cur.push(t.str);end=Math.max(end,t.x+(t.w||0));});return out.map(function(a){return clean(a.join(' '));}).filter(Boolean);}
+  // Bindestrich außerhalb von Klammern: "Name - Rest"
+  function splitDash(t){var d=0;for(var i=0;i<t.length;i++){var c=t[i];if(c==='(')d++;else if(c===')')d=Math.max(0,d-1);else if(d===0&&(c==='-'||c==='–')&&(t[i-1]===' '||t[i+1]===' ')&&i>2){return [t.slice(0,i).trim(),t.slice(i+1).trim()];}}return null;}
+  function restOf(t){var m=String(t).match(/rest\s+(\d+)\s*sec/i);return m?String(Math.round(parseInt(m[1],10)/60*100)/100).replace('.',','):'';}
+  // Zeilenformat ohne Tabelle, z. B. "Barbell Squats - 4 x 10-12 RM*" oder "1. Box Jumps - 3 sets of 30 seconds"
+  function lineItem(L){
+    var seg=segments(L);if(!seg.length)return null;var t=seg[0],rest=seg.slice(1).join(' ');
+    if(/^[*•]/.test(t)||/^(choose|after|rest |no rest|power ladder)/i.test(t))return null;
+    var num=t.match(/^(\d+)([A-Z])?\.\s+/),grp=num&&num[2]?num[1]:null;if(num)t=t.slice(num[0].length);
+    var m=t.match(/^(.+?)\s*[-–]?\s*(\d+)\s*(?:x|sets? of)\s*(\d+(?:\s*[-–]\s*\d+)?)\s*(seconds?|secs?|s\b)?\s*(?:RM|reps?)?\*?\s*(.*)$/i);
+    var it=null;
+    if(m&&m[1].length<70){it={name:clean(m[1].replace(/[-–]\s*$/,'')),sets:parseInt(m[2],10),reps:m[3].replace(/\s+/g,'').replace(/-/g,'–')+(m[4]?' s':''),note:clean((m[5]||'')+' '+rest)};}
+    else{var sp=splitDash(t);if(sp&&sp[0].length<70&&sp[0].length>2)it={name:sp[0],sets:null,reps:'',note:clean(sp[1]+' '+rest)};
+      else if(num&&t.length<70)it={name:t,sets:null,reps:'',note:clean(rest)};}
+    if(!it||!/[a-z]/i.test(it.name))return null;
+    it.note=it.note.replace(/^[*\s]+/,'');it.raw=it.name;it.rest=restOf(it.note);it.done=[];it.grp=grp;return it;
+  }
+  function titleCase(t){return /[a-z]/.test(t)?t:t.toLowerCase().replace(/(^|[\s\/(-])(\S)/g,function(m,a,b){return a+b.toUpperCase();}).replace(/\b(Ii|Iii|Iv|Vi)\b/g,function(x){return x.toUpperCase();}).replace(/\bI\b/g,'I');}
   function dayName(raw,n){
-    var t=clean(raw).replace(/\.$/,'');var i=t.indexOf(':');if(i>=0&&i<t.length-1)t=t.slice(i+1).trim();
+    var t=titleCase(clean(raw).replace(/^[-–:]\s*/,'').replace(/\.$/,''));var i=t.indexOf(':');if(i>=0&&i<t.length-1)t=t.slice(i+1).trim();
     t=t.replace(/\bcha\s*l\s*leng\s*e\b/i,'Challenge').replace(/Ath\s*leaN/gi,'AthleanX');
     return 'Tag '+n+(t?' · '+t:'');
   }
   // pages: Liste von Seiten, jede eine Liste {str,x,y,w}
   function parsePages(pages){
     var weeks=[],week=null,day=null,cols=null,last=null,restMin='',all=[];
+    var hasTable=pages.some(function(items){return toLines(items).some(function(L){var c=L.text.replace(/\s/g,'').toUpperCase();return c.indexOf('EXERCISE')>=0&&c.indexOf('SETS')>=0&&c.indexOf('REPS')>=0;});});
     pages.forEach(function(items){
-      var lines=toLines(items);cols=null;last=null;
+      var lines=toLines(items);cols=null;last=null;if(!hasTable)day=null;
       lines.forEach(function(L){
         all.push(L.text);
-        var wm=L.text.match(/\bWEEK\s+(\d+)\s+WORKOUT\b/i);
+        var wm=L.text.match(/^WEEK\s+(\d+)\b/i);if(wm&&hasTable&&!/WORKOUT/i.test(L.text))wm=null;
         if(wm){var nm='Woche '+wm[1];week=null;for(var k=0;k<weeks.length;k++)if(weeks[k].name===nm)week=weeks[k];if(!week){week={name:nm,days:[]};weeks.push(week);}day=null;cols=null;return;}
         var dm=L.text.match(/^DAY\s+(\d+)\s*(.*)$/i);
+        if(dm&&!hasTable)dm=[0,dm[1],segments(L)[0].replace(/^DAY\s+\d+\s*/i,'')];
         if(dm){if(!week){week={name:'Woche 1',days:[]};weeks.push(week);}day={raw:dm[2],items:[]};week.days.push(day);cols=null;last=null;return;}
         var compact=L.text.replace(/\s/g,'').toUpperCase();
         if(day&&compact.indexOf('EXERCISE')>=0&&compact.indexOf('SETS')>=0&&compact.indexOf('REPS')>=0){
@@ -42,6 +63,11 @@
           });
           if(!cols.SETS||!cols.REPS)cols=null;return;
         }
+        if(/@|&[a-z]+;|powered by/i.test(L.text))return; // Fußzeilen
+        if(day&&!hasTable){var li=lineItem(L);
+          if(li){var pg=day.items[day.items.length-1];if(li.grp&&pg&&pg.grp===li.grp)pg.ss=true;day.items.push(li);last=li;}
+          else if(last&&/^[a-z]/.test(L.text))last.note=clean(last.note+' '+L.text);
+          return;}
         if(!day||!cols)return;
         var name=[],sets=[],reps=[],com=[];
         L.items.forEach(function(t){
@@ -61,7 +87,7 @@
     });
     var txt=all.join(' '),rm=txt.match(/rest time between (?:all )?sets[^.]*?(\d+)\s*sec/i);
     if(rm){var sec=parseInt(rm[1],10);restMin=String(Math.round(sec/60*100)/100).replace('.',',');}
-    weeks.forEach(function(w){w.days=w.days.filter(function(d){return d.items.length;});w.days.forEach(function(d,i){d.name=dayName(d.raw,i+1);delete d.raw;d.items.forEach(function(it){it.rest=restMin;});});});
+    weeks.forEach(function(w){w.days=w.days.filter(function(d){return d.items.length;});w.days.forEach(function(d,i){d.name=dayName(d.raw,i+1);delete d.raw;d.items.forEach(function(it){if(!it.rest)it.rest=restMin;delete it.grp;});});});
     weeks=weeks.filter(function(w){return w.days.length;});
     return {weeks:weeks,skipped:[],restMin:restMin};
   }
