@@ -45,7 +45,8 @@ function invalidate(){histCache=null;}
 function bestOf(exId){var b=null;(history()[exId]||[]).forEach(function(x){work(x.sets).forEach(function(s){var v=rm(s.w,s.r);if(v>0&&(!b||v>b.v))b={w:s.w,r:s.r,v:v,date:x.date};});});return b;}
 function lastOf(exId){var h=history()[exId];return h&&h.length?h[h.length-1]:null;}
 function topSet(sets){sets=work(sets).length?work(sets):sets;return sets.reduce(function(a,s){return rm(s.w,s.r)>rm(a.w,a.r)?s:a;},sets[0]);}
-function plan(){return S.plans.filter(function(p){return p.id===S.activePlan;})[0]||S.plans[0]||null;}
+function activePlan(){return S.plans.filter(function(p){return p.id===S.activePlan;})[0]||S.plans[0]||null;}
+function plan(){var v=ui.viewPlan&&S.plans.filter(function(p){return p.id===ui.viewPlan;})[0];return v||activePlan();}
 function photoUrl(id){if(photoUrls[id])return photoUrls[id];return null;}
 function loadPhotos(){return DB.allPhotos().then(function(all){Object.keys(all).forEach(function(k){photoUrls[k]=URL.createObjectURL(all[k]);});});}
 function imgs(e){
@@ -74,16 +75,23 @@ var screens={};
 
 // ----- Pläne -----
 screens.plans=function(){
-  var P=plan(),h=header('Pläne',{right:'<button class="btn ghost sm" data-a="openMore" aria-label="Mehr">'+icon('more')+'</button>'});
   var banners='';
   if(!navigator.standalone&&!window.matchMedia('(display-mode: standalone)').matches)banners+='<div class="card hint"><b>Tipp:</b> In Safari auf „Teilen“ und „Zum Home-Bildschirm“ tippen. Dann läuft die App im Vollbild und offline.</div>';
   var lb=S.settings.lastBackup;if(S.sessions.length&&(!lb||Date.now()-new Date(lb).getTime()>14*864e5))banners+='<button class="card hint warn" data-a="backup"><b>Backup fällig:</b> Letzte Sicherung '+(lb?'am '+dlong(iso(lb)):'noch nie')+'. Jetzt sichern ›</button>';
-  if(!P)return h+'<div class="scroll">'+banners+'<div class="card empty"><div class="big">Noch kein Plan</div><p>Lege einen Plan an oder importiere deine Excel-Tabelle oder einen PDF-Plan.</p><button class="btn primary full" data-a="newPlan">Neuen Plan anlegen</button><button class="btn ghost full" data-a="go" data-arg="import">Plan importieren (Excel oder PDF)</button></div></div>';
+  var P=ui.viewPlan&&S.plans.filter(function(x){return x.id===ui.viewPlan;})[0];
+  if(!P){
+    var h=header('Pläne',{right:'<button class="btn ghost sm" data-a="openMore" aria-label="Mehr">'+icon('more')+'</button>'});
+    if(!S.plans.length)return h+'<div class="scroll">'+banners+'<div class="card empty"><div class="big">Noch kein Plan</div><p>Lege einen Plan an oder importiere deine Excel-Tabelle oder einen PDF-Plan.</p><button class="btn primary full" data-a="newPlan">Neuen Plan anlegen</button><button class="btn ghost full" data-a="go" data-arg="import">Plan importieren (Excel oder PDF)</button></div></div>';
+    var act=activePlan();
+    var list=S.plans.slice().sort(function(a,b){return (b===act)-(a===act)||a.name.localeCompare(b.name,'de');}).map(function(x){var w=x.weeks[x.currentWeek]||x.weeks[0]||{days:[]},n=S.sessions.filter(function(se){return se.planId===x.id;}).length;
+      return '<button class="card row item" data-a="viewPlan" data-arg="'+x.id+'"><div class="grow"><div class="row g8">'+'<div class="t">'+esc(x.name)+'</div>'+(x===act?'<span class="badge">Aktiv</span>':'')+'</div><div class="s">'+x.weeks.length+' Woche'+(x.weeks.length===1?'':'n')+' · '+w.days.length+' Tage pro Woche'+(x.weeks.length>1?' · dran: '+esc(w.name||''):'')+(n?' · '+n+' Trainings':'')+'</div></div>'+icon('chev')+'</button>';}).join('');
+    return h+'<div class="scroll">'+banners+'<div class="lbl mt">Plankatalog · '+S.plans.length+' Plän'+(S.plans.length===1?'':'e')+'</div><div class="list">'+list+'</div><div class="grid2 mt8"><button class="btn ghost" data-a="newPlan">+ Neuer Plan</button><button class="btn ghost" data-a="go" data-arg="import">Importieren</button></div></div>';
+  }
+  var isAct=P===activePlan();
   var w=P.weeks[P.currentWeek]||P.weeks[0];
   var weekNav=P.weeks.length>1?'<div class="weeknav"><button class="btn ghost sm" data-a="week" data-arg="-1" aria-label="Vorherige Woche">'+icon('back')+'</button><span>'+esc(w.name)+' von '+P.weeks.length+'</span><button class="btn ghost sm" data-a="week" data-arg="1" aria-label="Nächste Woche">'+icon('chev')+'</button></div>':'';
   var days=w.days.map(function(d,i){return '<button class="card row item" data-a="openDay" data-arg="'+i+'"><div class="num">'+(i+1)+'</div><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen · '+esc(d.items.slice(0,3).map(function(it){return ex(it.exId)?ex(it.exId).name:'?';}).join(', '))+'</div></div>'+icon('chev')+'</button>';}).join('');
-  var others=S.plans.length>1?'<div class="lbl mt">Weitere Pläne</div>'+S.plans.filter(function(x){return x!==P;}).map(function(x){return '<button class="card row item" data-a="activatePlan" data-arg="'+x.id+'"><div class="grow"><div class="t">'+esc(x.name)+'</div><div class="s">'+x.weeks.length+' Woche(n) · aktivieren</div></div>'+icon('chev')+'</button>';}).join(''):'';
-  return h+'<div class="scroll">'+banners+'<div class="card"><div class="lbl">Aktiver Plan</div><div class="row between"><div class="t big">'+esc(P.name)+'</div><button class="btn ghost sm" data-a="go" data-arg="planEdit">Bearbeiten</button></div>'+weekNav+'</div><div class="list">'+days+'</div>'+others+'</div>';
+  return header(P.name,{back:'planList',backLabel:'Pläne'})+'<div class="scroll"><div class="card"><div class="row between"><div class="lbl">'+(isAct?'Aktiver Plan':'Nicht aktiv')+'</div><button class="btn ghost sm" data-a="go" data-arg="planEdit">Bearbeiten</button></div>'+(isAct?'':'<button class="btn primary full mt8" data-a="activatePlan" data-arg="'+P.id+'">Als aktiven Plan setzen</button><div class="s mt8">Der aktive Plan bestimmt, welches Training im Reiter „Training“ als Nächstes vorgeschlagen wird.</div>')+weekNav+'</div><div class="list">'+days+'</div></div>';
 };
 screens.day=function(){
   var P=plan(),w=P.weeks[P.currentWeek],d=w.days[ui.p.day];if(!d)return screens.plans();
@@ -110,14 +118,14 @@ function target(it){var a=[],n=typeof it.sets==='number'?it.sets:it.ps;if(n)a.pu
 screens.dayEdit=function(){
   var P=plan(),w=P.weeks[P.currentWeek],d=w.days[ui.p.day];
   var items=d.items.map(function(it,i){var e=ex(it.exId)||{name:'?'};return '<div class="card"><div class="row"><div class="grow t">'+esc(e.name)+'</div><button class="icon" data-a="itemMove" data-arg="'+i+'|-1" aria-label="Nach oben">'+icon('up')+'</button><button class="icon" data-a="itemMove" data-arg="'+i+'|1" aria-label="Nach unten">'+icon('down')+'</button><button class="icon" data-a="itemDel" data-arg="'+i+'" aria-label="Entfernen">'+icon('trash')+'</button></div><div class="grid3 mt8"><label>Sätze<input inputmode="numeric" data-in="item" data-arg="'+i+'|sets" value="'+esc(it.sets||'')+'"></label><label>Wdh.<input data-in="item" data-arg="'+i+'|reps" value="'+esc(it.reps||'')+'" placeholder="z. B. 8–10"></label><label>Pause (min)<input data-in="item" data-arg="'+i+'|rest" value="'+esc(it.rest||'')+'"></label></div><label class="field mt8">Hinweis<input data-in="item" data-arg="'+i+'|note" value="'+esc(it.note||'')+'" placeholder="optional"></label>'+(i<d.items.length-1?'<button class="btn ghost sm full mt8 ssbtn'+(it.ss?' on':'')+'" data-a="ssToggle" data-arg="'+i+'">'+(it.ss?'✓ Supersatz mit der nächsten Übung':'+ Supersatz mit der nächsten Übung')+'</button>':'')+'</div>';}).join('');
-  return header('Tag bearbeiten',{back:'openDay',backArg:ui.p.day,backLabel:'Fertig',sub:'Änderungen gelten für '+esc(w.name)})+'<div class="scroll list"><label class="field">Name des Tages<input data-in="dayName" value="'+esc(d.name)+'"></label>'+items+'<button class="btn ghost full" data-a="pickEx" data-arg="addToDay">+ Übung hinzufügen</button><button class="btn danger full" data-a="delDay">Tag löschen</button></div>';
+  return header('Tag bearbeiten',{back:'dayDone',backLabel:'Fertig',sub:esc(w.name)+(P.weeks.length>1?' · Bei „Fertig“ wählst du, ob die Änderungen auch für andere Wochen gelten.':'')})+'<div class="scroll list"><label class="field">Name des Tages<input data-in="dayName" value="'+esc(d.name)+'"></label>'+items+'<button class="btn ghost full" data-a="pickEx" data-arg="addToDay">+ Übung hinzufügen</button><button class="btn danger full" data-a="delDay">Tag löschen</button></div>';
 };
 screens.planEdit=function(){
   var P=plan(),w=P.weeks[P.currentWeek];
   var days=w.days.map(function(d,i){return '<div class="card row"><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen</div></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+i+'">Bearbeiten</button></div>';}).join('');
-  return header('Plan bearbeiten',{back:'go',backArg:'plans',backLabel:'Fertig'})+'<div class="scroll list"><label class="field">Name des Plans<input data-in="planName" value="'+esc(P.name)+'"></label><div class="lbl">Tage in '+esc(w.name)+'</div>'+days+'<button class="btn ghost full" data-a="addDay">+ Tag hinzufügen</button><div class="lbl mt">Wochen</div><div class="card s">Der Plan hat '+P.weeks.length+' Woche(n). Eine neue Woche übernimmt alle Tage der aktuellen Woche.</div><button class="btn ghost full" data-a="addWeek">+ Woche hinzufügen (Kopie von '+esc(w.name)+')</button><button class="btn danger full" data-a="delPlan">Plan löschen</button></div>';
+  return header('Plan bearbeiten',{back:'go',backArg:'plans',backLabel:'Fertig'})+'<div class="scroll list"><label class="field">Name des Plans<input data-in="planName" value="'+esc(P.name)+'"></label><div class="lbl">Tage in '+esc(w.name)+'</div>'+days+'<button class="btn ghost full" data-a="addDay">+ Tag hinzufügen</button><div class="lbl mt">Wochen</div><div class="card s">Der Plan hat '+P.weeks.length+' Woche(n). Eine neue Woche übernimmt alle Tage der aktuellen Woche.</div><button class="btn ghost full" data-a="dupPlan">Ganzen Plan duplizieren</button><button class="btn ghost full" data-a="addWeek">+ Woche hinzufügen (Kopie von '+esc(w.name)+')</button><button class="btn danger full" data-a="delPlan">Plan löschen</button></div>';
 };
-var APP_VERSION='2.2';
+var APP_VERSION='2.3';
 screens.more=function(){
   var n=S.sessions.length;
   return header('Einstellungen',{back:'go',backArg:'plans',backLabel:'Pläne'})+'<div class="scroll list">'+
@@ -147,8 +155,8 @@ function chipsHtml(g,action){return '<div class="chips">'+['Alle'].concat(GROUPS
 screens.train=function(){
   var A=S.active;
   if(!A){
-    var P=plan(),nx=nextDay();
-    var body=P&&nx?'<div class="card"><div class="lbl">Als Nächstes</div><div class="t big">'+esc(nx.day.name)+'</div><div class="s mb">'+esc(P.name)+' · '+esc(nx.week.name)+' · '+nx.day.items.length+' Übungen</div><button class="btn primary full" data-a="startDay" data-arg="'+nx.idx+'">Training starten</button></div>':'';
+    var P=activePlan(),nx=nextDay();
+    var body=P&&nx?'<div class="card"><div class="lbl">Als Nächstes</div><div class="t big">'+esc(nx.day.name)+'</div><div class="s mb">'+esc(P.name)+' · '+esc(nx.week.name)+' · '+nx.day.items.length+' Übungen</div><button class="btn primary full" data-a="startNext" data-arg="'+nx.idx+'">Training starten</button></div>':'';
     return header('Training')+'<div class="scroll list">'+body+'<button class="btn ghost full" data-a="startFree">Freies Training ohne Plan</button></div>';
   }
   var oi=Math.min(A.openIdx||0,A.items.length-1),cur=A.items[oi];
@@ -170,7 +178,7 @@ screens.summary=function(){
   return '<header class="hd center"><div class="okmark">'+icon('check')+'</div><h1>Training gespeichert</h1><div class="sub">'+esc(R.title)+'</div></header><div class="scroll list"><div class="grid3"><div class="card stat"><div class="lbl">Dauer</div><div class="v big">'+R.dur+'</div></div><div class="card stat"><div class="lbl">Sätze</div><div class="v big">'+R.sets+'</div></div><div class="card stat"><div class="lbl">Bewegt</div><div class="v big">'+kg(R.vol)+'</div><div class="s">kg gesamt</div></div></div>'+prs+'<div class="card s">Bei Körpergewichtsübungen zählt beim Gesamtgewicht nur das Zusatzgewicht.</div><button class="btn ghost full" data-a="go" data-arg="plans">Zu den Plänen</button></div>';
 };
 function nextDay(){
-  var P=plan();if(!P)return null;var w=P.weeks[P.currentWeek];if(!w||!w.days.length)return null;
+  var P=activePlan();if(!P)return null;var w=P.weeks[P.currentWeek];if(!w||!w.days.length)return null;
   var last=S.sessions.filter(function(s){return s.planId===P.id&&s.week===P.currentWeek;}).sort(function(a,b){return (b.start||0)-(a.start||0)||(b.date>a.date?1:-1);})[0];
   var idx=last?(last.dayIdx+1)%w.days.length:0;return {idx:idx,day:w.days[idx],week:w};
 }
@@ -285,6 +293,10 @@ function renderSheet(){
     $sheet.innerHTML='<div class="sheet" role="dialog" aria-label="Notizen"><div class="row between"><div class="t big">Notizen · '+esc(e.name)+'</div><button class="btn ghost sm" data-a="sheetClose">Abbrechen</button></div><label class="field">Ausführung<textarea id="nExec" rows="3" placeholder="z. B. Schultern zurück">'+esc(e.notesExec)+'</textarea></label><label class="field">Gerät<textarea id="nEquip" rows="3" placeholder="z. B. Sitz auf Stufe 5">'+esc(e.notesEquip)+'</textarea></label><button class="btn primary full" data-a="notesSave">Speichern</button></div>';
   } else if(sh.type==='swapMode'){
     $sheet.innerHTML='<div class="sheet" role="dialog"><div class="t big">'+esc(ex(sh.from).name)+' → '+esc(ex(sh.to).name)+'</div><p class="s">Die Werte werden bei der neuen Übung gespeichert.</p><button class="btn primary full" data-a="swapDo" data-arg="0">Nur heute tauschen</button><button class="btn ghost full" data-a="swapDo" data-arg="1">Im Plan dauerhaft ersetzen</button><button class="btn ghost full" data-a="sheetClose">Abbrechen</button></div>';
+  } else if(sh.type==='scope'){
+    var P=plan(),cw=P.currentWeek,dn=P.weeks[cw].days[sh.day]?P.weeks[cw].days[sh.day].name:'';
+    if(sh.pick){$sheet.innerHTML='<div class="sheet" role="dialog" aria-label="Wochen wählen"><div class="t big">Welche Wochen?</div><p class="s">„'+esc(dn)+'“ wird in den gewählten Wochen genauso geändert.</p><div class="wklist">'+P.weeks.map(function(w,wi){return '<label class="toggle"><span>'+esc(w.name)+(wi===cw?' (diese)':'')+'</span><input type="checkbox" '+(wi===cw?'checked disabled':'data-wk="'+wi+'"'+(wi>cw?' checked':''))+'></label>';}).join('')+'</div><button class="btn primary full" data-a="scopeApply" data-arg="sel">Übernehmen</button></div>';}
+    else $sheet.innerHTML='<div class="sheet" role="dialog" aria-label="Änderung übernehmen"><div class="t big">Wo soll die Änderung gelten?</div><p class="s">Du hast „'+esc(dn)+'“ in '+esc(P.weeks[cw].name)+' geändert.</p><button class="btn ghost full" data-a="scopeApply" data-arg="one">Nur in '+esc(P.weeks[cw].name)+'</button>'+(cw<P.weeks.length-1?'<button class="btn ghost full" data-a="scopeApply" data-arg="after">In dieser und allen folgenden Wochen</button>':'')+'<button class="btn primary full" data-a="scopeApply" data-arg="all">In allen Wochen</button><button class="btn ghost full" data-a="scopeApply" data-arg="pick">Wochen auswählen …</button></div>';
   } else if(sh.type==='confirm'){
     $sheet.innerHTML='<div class="sheet" role="dialog"><div class="t big">'+esc(sh.title)+'</div><p class="s">'+esc(sh.text)+'</p><button class="btn '+(sh.danger?'danger':'primary')+' full" data-a="confirmYes">'+esc(sh.yes)+'</button><button class="btn ghost full" data-a="sheetClose">Abbrechen</button></div>';
   }
@@ -292,32 +304,53 @@ function renderSheet(){
 function confirmSheet(title,text,yes,fn,danger){ui.sheet={type:'confirm',title:title,text:text,yes:yes,fn:fn,danger:danger};renderSheet();}
 
 // ---------- Aktionen ----------
+function dayOp(o){var ops=ui.p.ops||(ui.p.ops=[]),l=ops[ops.length-1];if(l&&o.t==='set'&&l.t==='set'&&l.exId===o.exId&&l.key===o.key){l.val=o.val;return;}if(l&&o.t==='name'&&l.t==='name'){l.val=o.val;return;}ops.push(o);}
+function dayLeave(next){var P=plan(),ops=ui.p.ops||[];if(!ops.length||P.weeks.length<2){ui.p.ops=[];next();return;}ui.sheet={type:'scope',day:ui.p.day,ops:ops,next:next};renderSheet();}
+function applyDayOps(P,di,ops,weeks){var n=0;weeks.forEach(function(wi){var d=P.weeks[wi]&&P.weeks[wi].days[di];if(!d)return;n++;
+  ops.forEach(function(o){var idx=-1;if(o.exId)d.items.forEach(function(x,k){if(idx<0&&x.exId===o.exId)idx=k;});
+    if(o.t==='add')d.items.push(JSON.parse(JSON.stringify(o.item)));
+    else if(o.t==='name')d.name=o.val;
+    else if(idx<0)return;
+    else if(o.t==='del')d.items.splice(idx,1);
+    else if(o.t==='move'){var j=idx+o.dir;if(j>=0&&j<d.items.length){var t=d.items[idx];d.items[idx]=d.items[j];d.items[j]=t;}}
+    else if(o.t==='set')d.items[idx][o.key]=o.val;});});return n;}
 function curWeek(){var P=plan();return P.weeks[P.currentWeek];}
 function makeItems(day){return day.items.map(function(it){var l=lastOf(it.exId),src=l?l.sets:[],n=it.sets?it.sets+src.filter(function(x){return x.warm;}).length:(src.length||2);var sets=[];for(var i=0;i<n;i++){var b=src[Math.min(i,src.length-1)]||{w:ex(it.exId).type==='bw'?0:20,r:10};sets.push({w:b.w,r:b.r,done:false,warm:!!b.warm});}return {exId:it.exId,sets:sets,from:null,ps:it.sets,reps:it.reps,rest:it.rest,note:it.note||'',ss:!!it.ss};});}
 var A_={
   go:function(a,el){var p={};if(el.dataset.arg2!=null)p.day=Number(el.dataset.arg2);var tabOf={plans:'plans',planEdit:'plans',dayEdit:'plans',import:'plans',more:'plans',catalog:'catalog',stats:'stats',train:'train'};go(a,p,tabOf[a]);},
-  tab:function(a){if(a==='plans')go('plans',{},'plans');else if(a==='train')go('train',{},'train');else if(a==='catalog')go('catalog',{},'catalog');else go('stats',{},'stats');},
+  tab:function(a){if(ui.screen==='dayEdit'&&(ui.p.ops||[]).length){dayLeave(function(){A_.tab(a);});return;}if(a==='plans'){ui.viewPlan=null;}if(a==='plans')go('plans',{},'plans');else if(a==='train')go('train',{},'train');else if(a==='catalog')go('catalog',{},'catalog');else go('stats',{},'stats');},
   openMore:function(){go('more',{},'plans');},
   week:function(a){var P=plan();P.currentWeek=Math.max(0,Math.min(P.weeks.length-1,P.currentWeek+Number(a)));save();render();},
   openDay:function(a){go('day',{day:Number(a),key:a},'plans');},
-  activatePlan:function(a){S.activePlan=a;save();render();},
+  activatePlan:function(a){S.activePlan=a;save();render();toast('Aktiver Plan geändert');},
+  viewPlan:function(a){ui.viewPlan=a;go('plans',{},'plans');},
+  planList:function(){ui.viewPlan=null;go('plans',{},'plans');},
+  startNext:function(a){ui.viewPlan=null;A_.startDay(a);},
+  dupPlan:function(){var c=JSON.parse(JSON.stringify(plan()));c.id=uid();c.name=c.name+' (Kopie)';c.currentWeek=0;S.plans.push(c);ui.viewPlan=c.id;save();go('planEdit',{},'plans');toast('Kopie angelegt');},
+  dayDone:function(){dayLeave(function(){A_.openDay(String(ui.p.day));});},
+  scopeApply:function(a){var P=plan(),cur=P.currentWeek,sel=[];
+    if(a==='pick'){ui.sheet.pick=true;renderSheet();return;}
+    P.weeks.forEach(function(w,wi){if(wi===cur)return;if(a==='all'||(a==='after'&&wi>cur))sel.push(wi);});
+    if(a==='sel')Array.prototype.forEach.call(document.querySelectorAll('[data-wk]'),function(c){if(c.checked)sel.push(Number(c.dataset.wk));});
+    var n=applyDayOps(P,ui.sheet.day,ui.sheet.ops,sel),next=ui.sheet.next;ui.p.ops=[];ui.sheet=null;save();next();
+    if(a!=='one')toast(n?'Auch in '+n+' weiteren Woche'+(n===1?'':'n')+' geändert':'In keiner anderen Woche gab es diesen Tag');},
   mode:function(a){var p=a.split('|');ui.p.modes[p[0]]=p[1];render();},
   modeAll:function(a){var d=curWeek().days[ui.p.day];d.items.forEach(function(it){ui.p.modes[it.exId]=a;});render();},
-  newPlan:function(){var P={id:uid(),name:'Neuer Plan',currentWeek:0,weeks:[{name:'Woche 1',days:[{name:'Tag 1',items:[]}]}]};S.plans.push(P);S.activePlan=P.id;save();go('planEdit',{},'plans');},
+  newPlan:function(){var P={id:uid(),name:'Neuer Plan',currentWeek:0,weeks:[{name:'Woche 1',days:[{name:'Tag 1',items:[]}]}]};S.plans.push(P);if(!S.activePlan)S.activePlan=P.id;ui.viewPlan=P.id;save();go('planEdit',{},'plans');},
   addDay:function(){var w=curWeek();w.days.push({name:'Tag '+(w.days.length+1),items:[]});save();render();},
   addWeek:function(){var P=plan(),w=curWeek();var c=JSON.parse(JSON.stringify(w));c.name='Woche '+(P.weeks.length+1);P.weeks.push(c);P.currentWeek=P.weeks.length-1;save();render();toast(c.name+' angelegt');},
   delDay:function(){confirmSheet('Tag löschen?','Der Tag wird aus dieser Woche entfernt. Bisherige Trainings bleiben gespeichert.','Löschen',function(){curWeek().days.splice(ui.p.day,1);save();go('planEdit',{},'plans');},true);},
-  delPlan:function(){confirmSheet('Plan löschen?','Der Plan wird gelöscht. Deine Trainings und Bestwerte bleiben erhalten.','Plan löschen',function(){var P=plan();S.plans=S.plans.filter(function(x){return x!==P;});S.activePlan=S.plans[0]?S.plans[0].id:null;save();go('plans',{},'plans');},true);},
-  itemMove:function(a){var p=a.split('|'),i=Number(p[0]),j=i+Number(p[1]),items=curWeek().days[ui.p.day].items;if(j<0||j>=items.length)return;var t=items[i];items[i]=items[j];items[j]=t;save();render();},
-  itemDel:function(a){curWeek().days[ui.p.day].items.splice(Number(a),1);save();render();},
+  delPlan:function(){confirmSheet('Plan löschen?','Der Plan wird gelöscht. Deine Trainings und Bestwerte bleiben erhalten.','Plan löschen',function(){var P=plan();S.plans=S.plans.filter(function(x){return x!==P;});if(S.activePlan===P.id)S.activePlan=S.plans[0]?S.plans[0].id:null;ui.viewPlan=null;save();go('plans',{},'plans');},true);},
+  itemMove:function(a){var p=a.split('|'),i=Number(p[0]),j=i+Number(p[1]),items=curWeek().days[ui.p.day].items;if(j<0||j>=items.length)return;dayOp({t:'move',exId:items[i].exId,dir:Number(p[1])});var t=items[i];items[i]=items[j];items[j]=t;save();render();},
+  itemDel:function(a){var items=curWeek().days[ui.p.day].items;dayOp({t:'del',exId:items[Number(a)].exId});items.splice(Number(a),1);save();render();},
   pickEx:function(a){var back={screen:ui.screen,p:ui.p,tab:ui.tab};go('pickEx',{mode:a,back:back,from:a==='swap'?S.active.items[S.active.openIdx].exId:null},ui.tab);},
   pickCancel:function(){var b=ui.p.back;ui.screen=b.screen;ui.p=b.p;ui.tab=b.tab;render();},
   pickGroup:function(a){ui.p.g=a;render();},
   picked:function(id){var mode=ui.p.mode,b=ui.p.back;ui.screen=b.screen;ui.p=b.p;ui.tab=b.tab;
-    if(mode==='addToDay'){curWeek().days[ui.p.day].items.push({exId:id,sets:2,reps:'8–12',rest:'2'});save();render();}
+    if(mode==='addToDay'){var nit={exId:id,sets:2,reps:'8–12',rest:'2'};curWeek().days[ui.p.day].items.push(nit);dayOp({t:'add',item:JSON.parse(JSON.stringify(nit))});save();render();}
     else if(mode==='addToTraining'){var l=lastOf(id),src=l?l.sets:[{w:ex(id).type==='bw'?0:20,r:10},{w:ex(id).type==='bw'?0:20,r:10}];S.active.items.push({exId:id,sets:src.map(function(s){return {w:s.w,r:s.r,done:false};}),from:null});S.active.openIdx=S.active.items.length-1;save();render();}
     else if(mode==='swap'){render();ui.sheet={type:'swapMode',from:S.active.items[S.active.openIdx].exId,to:id};renderSheet();}},
-  startDay:function(a){if(S.active){toast('Es läuft schon ein Training');go('train',{},'train');return;}var P=plan(),w=curWeek(),d=w.days[Number(a)];S.active={planId:P.id,week:P.currentWeek,dayIdx:Number(a),title:d.name,start:Date.now(),date:iso(new Date()),openIdx:0,items:makeItems(d)};save();go('train',{},'train');},
+  startDay:function(a){if(S.active){toast('Es läuft schon ein Training');go('train',{},'train');return;}var P=plan();S.activePlan=P.id;var w=curWeek(),d=w.days[Number(a)];S.active={planId:P.id,week:P.currentWeek,dayIdx:Number(a),title:d.name,start:Date.now(),date:iso(new Date()),openIdx:0,items:makeItems(d)};save();go('train',{},'train');},
   startFree:function(){if(S.active)return;S.active={planId:null,week:null,dayIdx:null,title:'Freies Training',start:Date.now(),date:iso(new Date()),openIdx:0,items:[]};save();go('train',{},'train');},
   openEx:function(a){S.active.openIdx=Number(a);save();ui.keepScroll=false;render();$view.querySelector('.scroll').scrollTop=0;},
   nextEx:function(){var A=S.active;A.openIdx=(A.openIdx+1)%A.items.length;save();ui.keepScroll=false;render();$view.querySelector('.scroll').scrollTop=0;},
@@ -329,7 +362,7 @@ var A_={
     if(s.done&&S.settings.rest!==false){var sec=restSecs(it);A.restEnd=Date.now()+sec*1000;A.restTotal=sec;A.restRang=false;}
     if(s.done&&g&&g.pos===g.size-1){for(var k2=g.start;k2<g.end;k2++)if(open(k2)){A.openIdx=k2;save();ui.keepScroll=false;render();$view.querySelector('.scroll').scrollTop=0;toast('Pause, dann wieder '+ex(A.items[k2].exId).name);return;}}
     save();render();},
-  ssToggle:function(a){var it=curWeek().days[ui.p.day].items[Number(a)];it.ss=!it.ss;save();render();},
+  ssToggle:function(a){var it=curWeek().days[ui.p.day].items[Number(a)];it.ss=!it.ss;dayOp({t:'set',exId:it.exId,key:'ss',val:it.ss});save();render();},
   setWarm:function(a){var s=S.active.items[S.active.openIdx].sets[Number(a)];s.warm=!s.warm;save();render();},
   applyInc:function(){var it=S.active.items[S.active.openIdx];it.sets.forEach(function(s){if(!s.done&&!s.warm)s.w+=2.5;});save();render();toast('+2,5 kg auf die offenen Sätze');},
   restAdd:function(a){var A=S.active;if(!A||!A.restEnd)return;A.restEnd+=Number(a)*1000;A.restRang=false;save();tick();},
@@ -431,15 +464,15 @@ function impDo(){
   R.weeks.forEach(function(w,wi){var W={name:w.name,days:[]};w.days.forEach(function(d,di){W.days.push({name:d.name,items:d.items.map(function(it){var o={exId:idFor[it.name],sets:it.sets,reps:it.reps,rest:it.rest};if(it.note)o.note=it.note;return o;})});
     var items=d.items.filter(function(it){return it.done.length;}).map(function(it){return {exId:idFor[it.name],from:null,sets:it.done.map(function(s){return s.note?{w:s.w,r:s.r,note:s.note}:{w:s.w,r:s.r};})};});
     if(items.length){var dt=new Date(start);dt.setDate(dt.getDate()+wi*7+di);S.sessions.push({id:uid(),date:iso(dt),start:dt.getTime(),end:null,planId:P.id,week:wi,dayIdx:di,title:d.name,items:items,source:'import'});lastW=wi;nS++;}});P.weeks.push(W);});
-  P.currentWeek=Math.min(P.weeks.length-1,lastW+1);S.plans.push(P);S.activePlan=P.id;invalidate();saveNow();
+  P.currentWeek=Math.min(P.weeks.length-1,lastW+1);S.plans.push(P);S.activePlan=P.id;ui.viewPlan=P.id;invalidate();saveNow();
   go('plans',{},'plans');toast(R.kind==='pdf'?'Plan importiert':'Importiert: '+nS+' Trainings');
 }
 
 // ---------- Eingaben ----------
 function onInput(el){
   var k=el.dataset.in,a=el.dataset.arg;
-  if(k==='item'){var p=a.split('|'),it=curWeek().days[ui.p.day].items[Number(p[0])];it[p[1]]=p[1]==='sets'?(parseInt(el.value,10)||null):el.value;save();}
-  else if(k==='dayName'){curWeek().days[ui.p.day].name=el.value;save();}
+  if(k==='item'){var p=a.split('|'),it=curWeek().days[ui.p.day].items[Number(p[0])];it[p[1]]=p[1]==='sets'?(parseInt(el.value,10)||null):el.value;dayOp({t:'set',exId:it.exId,key:p[1],val:it[p[1]]});save();}
+  else if(k==='dayName'){curWeek().days[ui.p.day].name=el.value;dayOp({t:'name',val:el.value});save();}
   else if(k==='planName'){plan().name=el.value;save();}
   else if(k==='pickQ'||k==='catQ'){ui.p.q=el.value;var pos=el.selectionStart;render();var n=$view.querySelector('[data-in="'+k+'"]');n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}
   else if(k==='draft'){ui.p.draft[a]=el.value;}
