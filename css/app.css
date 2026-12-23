@@ -195,3 +195,9 @@ h1.h2{font-size:22px;margin-top:2px}
 .cal .cd{aspect-ratio:1;border:0;border-radius:50%;background:none;color:var(--txt);font-size:14px;padding:0}
 .cal .cd.on{background:var(--acc);color:var(--acc-ink);font-weight:700}
 .cal .cd.today{box-shadow:inset 0 0 0 2px var(--acc)}
+.selc{width:24px;height:24px;border-radius:50%;border:2px solid var(--mut);flex:none;display:flex;align-items:center;justify-content:center;margin-right:4px}
+.selc.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.selc svg{width:14px;height:14px}
+.card.item.picked{box-shadow:inset 0 0 0 2px var(--acc)}
+.selbar{display:flex;align-items:center;gap:8px}
+.btn[disabled]{opacity:.4}

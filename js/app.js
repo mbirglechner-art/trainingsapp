@@ -138,7 +138,7 @@ screens.planEdit=function(){
   var days=w.days.map(function(d,i){return '<div class="card row"><div class="grow"><div class="t">'+esc(d.name)+'</div><div class="s">'+d.items.length+' Übungen</div></div><button class="btn ghost sm" data-a="go" data-arg="dayEdit" data-arg2="'+i+'">Bearbeiten</button></div>';}).join('');
   return header('Plan bearbeiten',{back:'go',backArg:'plans',backLabel:'Fertig'})+'<div class="scroll list"><label class="field">Name des Plans<input data-in="planName" value="'+esc(P.name)+'"></label><div class="lbl">Tage in '+esc(w.name)+'</div>'+days+'<button class="btn ghost full" data-a="addDay">+ Tag hinzufügen</button><div class="lbl mt">Wochen</div><div class="card s">Der Plan hat '+P.weeks.length+' Woche(n). Eine neue Woche übernimmt alle Tage der aktuellen Woche.</div><button class="btn ghost full" data-a="dupPlan">Ganzen Plan duplizieren</button><button class="btn ghost full" data-a="addWeek">+ Woche hinzufügen (Kopie von '+esc(w.name)+')</button><button class="btn danger full" data-a="delPlan">Plan löschen</button></div>';
 };
-var APP_VERSION='2.5';
+var APP_VERSION='2.6';
 screens.more=function(){
   var n=S.sessions.length;
   return header('Einstellungen',{back:'go',backArg:'plans',backLabel:'Pläne'})+'<div class="scroll list">'+
@@ -201,7 +201,10 @@ function nextDay(){
 screens.catalog=function(){
   var q=(ui.p.q||'').toLowerCase(),g=ui.p.g||'Alle';
   var list=Object.keys(S.exercises).map(ex).filter(function(e){return (g==='Alle'||e.group===g)&&(!q||(e.name+' '+e.alias.join(' ')).toLowerCase().indexOf(q)>=0);}).sort(function(a,b){return a.name.localeCompare(b.name,'de');});
-  return header('Übungen',{right:'<button class="btn ghost sm" data-a="newEx">+ Neu</button>'})+chipsHtml(g,'catGroup')+'<div class="pad"><input class="search" type="search" placeholder="Suchen, z. B. Rudern" data-in="catQ" value="'+esc(ui.p.q||'')+'"></div><div class="scroll list">'+list.map(function(e){var b=bestOf(e.id);return '<button class="card row item" data-a="openExDetail" data-arg="'+e.id+'"><div class="grow"><div class="t">'+esc(e.name)+'</div><div class="s">'+esc(e.group)+' · '+esc(e.equip)+'</div></div><div class="right"><div class="t sm">'+(b?f(b.v):'–')+'</div><div class="s">1RM</div></div></button>';}).join('')+'<div class="s center">'+list.length+' Übungen</div></div>';
+  var sel=ui.p.sel,ns=sel?Object.keys(sel).length:0;
+  var right=sel?'<button class="btn ghost sm" data-a="selEnd">Abbrechen</button>':'<div class="row g8"><button class="btn ghost sm" data-a="selStart">Auswählen</button><button class="btn ghost sm" data-a="newEx">+ Neu</button></div>';
+  var foot=sel?'<div class="foot selbar"><button class="btn ghost sm" data-a="selAll">'+(list.length&&list.every(function(e){return sel[e.id];})?'Keine':'Alle')+'</button><span class="s grow center">'+(ns?ns+' ausgewählt':'Übungen antippen')+'</span><button class="btn danger sm" data-a="selDelete"'+(ns?'':' disabled')+'>Löschen</button></div>':'';
+  return header('Übungen',{right:right})+chipsHtml(g,'catGroup')+'<div class="pad"><input class="search" type="search" placeholder="Suchen, z. B. Rudern" data-in="catQ" value="'+esc(ui.p.q||'')+'"></div><div class="scroll list">'+list.map(function(e){var b=bestOf(e.id);return '<button class="card row item'+(sel&&sel[e.id]?' picked':'')+'" data-a="'+(sel?'selToggle':'openExDetail')+'" data-arg="'+e.id+'">'+(sel?'<span class="selc'+(sel[e.id]?' on':'')+'">'+(sel[e.id]?icon('check'):'')+'</span>':'')+'<div class="grow"><div class="t">'+esc(e.name)+'</div><div class="s">'+esc(e.group)+' · '+esc(e.equip)+'</div></div><div class="right"><div class="t sm">'+(b?f(b.v):'–')+'</div><div class="s">1RM</div></div></button>';}).join('')+'<div class="s center">'+list.length+' Übungen</div></div>'+foot;
 };
 screens.exDetail=function(){
   var e=ex(ui.p.id);if(!e)return screens.catalog();var b=bestOf(e.id),l=lastOf(e.id),h=(history()[e.id]||[]).slice().reverse();
@@ -423,6 +426,16 @@ var A_={
   exEditCancel:function(){if(ui.p.isNew)go('catalog',{},'catalog');else go('exDetail',{id:ui.p.id,key:ui.p.id},'catalog');},
   exEditSave:function(){var e=ui.p.draft;if(!e.name.trim()){toast('Bitte einen Namen eingeben');return;}e.name=e.name.trim();e.steps=e.stepsText.split('\n').map(function(s){return s.trim();}).filter(Boolean);e.alias=e.aliasText.split(',').map(function(s){return s.trim();}).filter(Boolean);delete e.stepsText;delete e.aliasText;S.exercises[e.id]=e;save();invalidate();go('exDetail',{id:e.id,key:e.id},'catalog');toast('Gespeichert');},
   photoDel:function(a){var e=ui.p.draft,pid=e.photos[Number(a)];if(pid){DB.delPhoto(pid);e.photos[Number(a)]=null;}render();},
+  selStart:function(){ui.p.sel={};render();},
+  selEnd:function(){delete ui.p.sel;render();},
+  selToggle:function(id){var s=ui.p.sel;if(s[id])delete s[id];else s[id]=1;ui.keepScroll=true;render();},
+  selAll:function(){var s=ui.p.sel,vis=Array.prototype.map.call($view.querySelectorAll('[data-a="selToggle"]'),function(b){return b.dataset.arg;});var all=vis.every(function(id){return s[id];});vis.forEach(function(id){if(all)delete s[id];else s[id]=1;});ui.keepScroll=true;render();},
+  selDelete:function(){var ids=Object.keys(ui.p.sel||{});if(!ids.length)return;
+    if(S.active&&S.active.items.some(function(it){return ids.indexOf(it.exId)>=0;})){toast('Eine der Übungen ist im laufenden Training. Bitte erst das Training beenden.');return;}
+    var used=ids.filter(function(id){return (history()[id]||[]).length;}).length;
+    confirmSheet(ids.length+' Übung'+(ids.length===1?'':'en')+' löschen?','Sie verschwinden aus dem Katalog und aus allen Plänen.'+(used?' '+used+' davon '+(used===1?'hat':'haben')+' gespeicherte Trainings. Diese Trainings bleiben erhalten, zählen aber nicht mehr zu einer Übung.':' Keine davon hat gespeicherte Trainings.'),'Löschen',function(){
+      S.plans.forEach(function(P){P.weeks.forEach(function(w){w.days.forEach(function(d){d.items=d.items.filter(function(it){return ids.indexOf(it.exId)<0;});});});});
+      S.deleted=S.deleted||{};ids.forEach(function(id){S.deleted[id]=1;delete S.exercises[id];});delete ui.p.sel;save();invalidate();render();toast(ids.length+' gelöscht');},true);},
   exDelete:function(){var id=ui.p.id;confirmSheet('Übung löschen?','Die Übung verschwindet aus dem Katalog und aus Plänen. Gespeicherte Trainings bleiben erhalten.','Löschen',function(){S.plans.forEach(function(P){P.weeks.forEach(function(w){w.days.forEach(function(d){d.items=d.items.filter(function(it){return it.exId!==id;});});});});S.deleted=S.deleted||{};S.deleted[id]=1;delete S.exercises[id];save();invalidate();go('catalog',{},'catalog');},true);},
   // Fortschritt
   openSession:function(id){go('session',{id:id,key:id},'stats');},
